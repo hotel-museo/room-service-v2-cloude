@@ -7,6 +7,15 @@ import type { CategoryLabels, Lang, Menu, ServiceStatus, SetMenu } from '../../l
 import type { StringKey } from '../../i18n/strings';
 import { Back, Globe } from './Icons';
 
+/** PASTA HOUSE 인트로 배경 사진 (천천히 바뀜). pos = 세로 화면에서 보이는 위치 */
+const B = import.meta.env.BASE_URL;
+// dim = 사진이 밝아 로고가 묻힐 때 더 어둡게 (1 = 그대로)
+const HERO_PHOTOS = [
+  { url: `${B}pasta/table.jpg`, pos: '42% 50%', dim: 1 },
+  { url: `${B}pasta/pomodoro.jpg`, pos: '52% 50%', dim: 0.68 }, // 가운데 흰 치즈 때문에 더 어둡게
+  { url: `${B}pasta/salad.jpg`, pos: '58% 45%', dim: 0.85 }, // 왼쪽 아래 글씨는 세로 화면에서 잘려 보이지 않음
+];
+
 /** 셰프 추천에 띄울 메뉴 (없거나 숨김이면 사진 있는 메뉴로 채움) */
 const PICK_IDS = [117, 102, 124, 107, 114, 109];
 
@@ -73,6 +82,12 @@ export function MenuPage({ skipIntro, lang, t, menus, sets, labels, service, hou
   // 관리자 미리보기는 인트로를 건너뛰고 바로 메뉴부터
   // 첫 화면에서 '룸서비스'를 누르면 항상 로고 인트로부터, 장바구니·주문 현황에서 돌아올 때만 바로 메뉴로 (관리자 미리보기도 바로 메뉴)
   const [introSeen] = useState(() => isPreview || skipIntro);
+  const [heroIdx, setHeroIdx] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const id = window.setInterval(() => setHeroIdx((i) => (i + 1) % HERO_PHOTOS.length), 5500);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     if (introSeen && brandRef.current) {
@@ -152,6 +167,13 @@ export function MenuPage({ skipIntro, lang, t, menus, sets, labels, service, hou
     <main>
       <section className="hero">
         <div className={`hero-brand${introSeen ? ' is-seen' : ''}`} ref={brandRef}>
+          <div className="hero-slides" aria-hidden="true">
+            {HERO_PHOTOS.map((p, i) => (
+              <div key={p.url} className={`hero-slide${i === heroIdx ? ' is-on' : ''}`}>
+                <img src={p.url} alt="" style={{ objectPosition: p.pos, filter: p.dim < 1 ? `brightness(${p.dim})` : undefined }} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" />
+              </div>
+            ))}
+          </div>
           <div className="hero-light" aria-hidden="true"><i /><i /><b /></div>
           <div className="hero-logo" ref={logoRef} role="img" aria-label="PASTA HOUSE by BOTTEGA">
             <div className="hero-rule" />

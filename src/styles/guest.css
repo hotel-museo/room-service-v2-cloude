@@ -365,6 +365,16 @@ html.on-home, html.on-home body { background: #08190f; overflow: hidden; overscr
 @keyframes light-b { 0% { transform: translate(0, 0) scale(1.1); opacity: 0.6; } 100% { transform: translate(-16%, -10%) scale(0.95); opacity: 0.9; } }
 @keyframes light-sweep { 0% { left: -45%; } 55%, 100% { left: 120%; } }
 .hero-brand .hero-logo, .hero-brand .hero-cue { z-index: 2; }
+/* 인트로 배경 사진: 천천히 교차되고, 글씨가 잘 읽히도록 테라코타 빛으로 어둡게 덮음 */
+.hero-slides { position: absolute; inset: 0; z-index: 0; }
+.hero-slide { position: absolute; inset: 0; opacity: 0; transition: opacity 1.6s cubic-bezier(.4,0,.2,1); }
+.hero-slide.is-on { opacity: 1; }
+.hero-slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.04); transition: transform 7s cubic-bezier(.2,.6,.3,1); }
+.hero-slide.is-on img { transform: scale(1.12); }
+.hero-slides::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 75% 32% at 50% 50%, rgba(28, 10, 4, 0.55), rgba(28, 10, 4, 0) 100%), linear-gradient(180deg, rgba(40, 14, 6, 0.58) 0%, rgba(60, 20, 8, 0.48) 45%, rgba(40, 14, 6, 0.66) 100%); }
+.hero-slides ~ .hero-light { opacity: 0.45; }
+.hero-brand .hero-word, .hero-brand .hero-by { text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35); }
+@media (prefers-reduced-motion: reduce) { .hero-slide, .hero-slide img { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .hero-light i, .hero-light b { animation: none; } .hero-light b { display: none; } }
 
 /* 후불 동의 */
