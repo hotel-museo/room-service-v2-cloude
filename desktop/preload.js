@@ -4,4 +4,6 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('phDesktop', {
   isDesktop: true,
   setPending: (n) => ipcRenderer.send('ph:pending', Number(n) || 0),
+  // 주방 영수증 HTML을 고른 프린터로 바로 출력 → { ok, reason }
+  printHtml: (html) => ipcRenderer.invoke('ph:print', String(html)),
 });

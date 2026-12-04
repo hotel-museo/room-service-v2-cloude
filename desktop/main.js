@@ -258,6 +258,69 @@ async function checkWebUpdate() {
   }
 }
 
+// ---------- 주방 프린터 (보테가 관리자용) ----------
+// 윈도우에 등록된 프린터 중 하나를 골라 두면, 주문판의 영수증을 인쇄 창 없이 바로 그 프린터로 보냅니다.
+let printers = [];
+const printerName = () => readSettings().printer || '';
+async function refreshPrinters() {
+  try { printers = win ? await win.webContents.getPrintersAsync() : []; } catch { printers = []; }
+}
+const TEST_HTML = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+@page { margin: 3mm; } body { font-family: 'Malgun Gothic', sans-serif; width: 72mm; margin: 0; color: #000; text-align: center; }
+h1 { font-size: 26px; margin: 6px 0; } p { font-size: 14px; margin: 4px 0; }</style></head><body>
+<p>PASTA HOUSE 룸서비스</p><h1>테스트 인쇄</h1><p>이 종이가 나오면 주방 프린터 연결이 끝난 것입니다.</p><p>${new Date().toLocaleString('ko-KR')}</p>
+</body></html>`;
+
+/** HTML을 선택한 프린터로 바로 출력. { ok, reason } */
+async function printHtml(html) {
+  const name = printerName();
+  if (!name) return { ok: false, reason: 'no_printer' };
+  const w = new BrowserWindow({ show: false, width: 320, height: 900, webPreferences: { sandbox: true, javascript: false } });
+  try {
+    await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    return await new Promise((resolve) => {
+      w.webContents.print(
+        { silent: true, printBackground: true, deviceName: name, margins: { marginType: 'none' } },
+        (success, failureReason) => resolve({ ok: success, reason: success ? '' : failureReason || 'failed' }),
+      );
+    });
+  } catch (e) {
+    return { ok: false, reason: String(e && e.message ? e.message : e) };
+  } finally {
+    setTimeout(() => { if (!w.isDestroyed()) w.destroy(); }, 2000);
+  }
+}
+
+function printerMenu() {
+  if (VARIANT !== 'admin') return [];
+  const cur = printerName();
+  return [
+    {
+      label: `주방 프린터: ${cur || '선택 안 됨'}`,
+      submenu: [
+        ...printers.map((p) => ({
+          label: p.displayName || p.name,
+          type: 'radio',
+          checked: p.name === cur,
+          click: () => writeSettings({ printer: p.name }),
+        })),
+        ...(printers.length ? [] : [{ label: '윈도우에 등록된 프린터가 없습니다', enabled: false }]),
+        { type: 'separator' },
+        { label: '선택 안 함 (인쇄 창 띄우기)', type: 'radio', checked: !cur, click: () => writeSettings({ printer: '' }) },
+      ],
+    },
+    {
+      label: '주방 프린터 테스트 인쇄',
+      enabled: !!cur,
+      click: async () => {
+        const r = await printHtml(TEST_HTML);
+        tray.displayBalloon({ iconType: r.ok ? 'info' : 'error', title: V.title, content: r.ok ? '테스트 인쇄를 보냈습니다.' : `인쇄하지 못했습니다: ${r.reason}` });
+      },
+    },
+    { type: 'separator' },
+  ];
+}
+
 function autoStartOn() {
   return app.getLoginItemSettings().openAtLogin;
 }
@@ -266,6 +329,7 @@ function buildTrayMenu() {
   return Menu.buildFromTemplate([
     ...V.pages.map(([label, hash]) => ({ label, click: () => go(hash) })),
     { type: 'separator' },
+    ...printerMenu(),
     {
       label: '새 건이 오면 창 자동으로 띄우기',
       type: 'checkbox',
@@ -308,6 +372,14 @@ ipcMain.on('ph:pending', (event, n) => {
   setPending(n);
 });
 
+// 웹페이지(주문판)가 주방 영수증을 보냅니다
+ipcMain.handle('ph:print', async (event, html) => {
+  const url = event.senderFrame ? event.senderFrame.url : '';
+  if (!url.startsWith(ORIGIN)) return { ok: false, reason: 'forbidden' };
+  if (typeof html !== 'string' || html.length > 300000) return { ok: false, reason: 'bad_request' };
+  return printHtml(html);
+});
+
 app.on('second-instance', () => showWindow(true));
 
 app.whenReady().then(async () => {
@@ -324,7 +396,11 @@ app.whenReady().then(async () => {
 
   tray = new Tray(asset('tray.png'));
   trayIdle();
-  tray.setContextMenu(buildTrayMenu());
+  // 우클릭할 때마다 프린터 목록을 새로 읽어서 메뉴를 보여 줍니다
+  tray.on('right-click', async () => {
+    await refreshPrinters();
+    tray.popUpContextMenu(buildTrayMenu());
+  });
   tray.on('click', () => go(V.pages[0][1]));
   tray.on('balloon-click', () => go(V.pages[0][1]));
 
