@@ -265,31 +265,90 @@ const printerName = () => readSettings().printer || '';
 async function refreshPrinters() {
   try { printers = win ? await win.webContents.getPrintersAsync() : []; } catch { printers = []; }
 }
-const TEST_HTML = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
-@page { margin: 3mm; } body { font-family: 'Malgun Gothic', sans-serif; width: 72mm; margin: 0; color: #000; text-align: center; }
-h1 { font-size: 26px; margin: 6px 0; } p { font-size: 14px; margin: 4px 0; }</style></head><body>
-<p>PASTA HOUSE 룸서비스</p><h1>테스트 인쇄</h1><p>이 종이가 나오면 주방 프린터 연결이 끝난 것입니다.</p><p>${new Date().toLocaleString('ko-KR')}</p>
-</body></html>`;
+// 영수증은 그림이 아니라 "글자 + 프린터 명령(ESC/POS)"으로 보냅니다.
+// 그림으로 보내면 COM 9600 선에서 한 장에 1분 가까이 걸리지만, 글자는 1~2초면 나옵니다.
+// 윈도우 인쇄 대기열(RAW)을 거치므로 쿠팡 등 같은 프린터를 쓰는 다른 프로그램과 순서대로 출력됩니다.
+const iconv = require('iconv-lite');
+const { execFile } = require('child_process');
+const os = require('os');
 
-/** HTML을 선택한 프린터로 바로 출력. { ok, reason } */
-async function printHtml(html) {
-  const name = printerName();
-  if (!name) return { ok: false, reason: 'no_printer' };
-  const w = new BrowserWindow({ show: false, width: 320, height: 900, webPreferences: { sandbox: true, javascript: false } });
-  try {
-    await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
-    return await new Promise((resolve) => {
-      w.webContents.print(
-        { silent: true, printBackground: true, deviceName: name, margins: { marginType: 'none' } },
-        (success, failureReason) => resolve({ ok: success, reason: success ? '' : failureReason || 'failed' }),
-      );
-    });
-  } catch (e) {
-    return { ok: false, reason: String(e && e.message ? e.message : e) };
-  } finally {
-    setTimeout(() => { if (!w.isDestroyed()) w.destroy(); }, 2000);
+const ESC = 0x1b, GS = 0x1d, FS = 0x1c;
+/** lines: [{ t: 글자, a: 'c'|'r', s: 0 보통 | 1 세로 2배 | 2 가로·세로 2배, b: 굵게, inv: 흰 글씨 검정 바탕, hr: 구분선 }] */
+function escpos(lines) {
+  const out = [Buffer.from([ESC, 0x40, FS, 0x26])]; // 초기화 + 한글 모드
+  for (const l of lines) {
+    if (!l || typeof l !== 'object') continue;
+    const text = l.hr ? '-'.repeat(42) : String(l.t ?? '').slice(0, 300);
+    out.push(Buffer.from([
+      ESC, 0x61, l.a === 'c' ? 1 : l.a === 'r' ? 2 : 0,
+      ESC, 0x45, l.b ? 1 : 0,
+      GS, 0x21, l.s === 2 ? 0x11 : l.s === 1 ? 0x01 : 0x00,
+      GS, 0x42, l.inv ? 1 : 0,
+    ]));
+    out.push(iconv.encode(text.replace(/[\r\n]+/g, ' '), 'cp949'), Buffer.from([0x0a]));
+  }
+  out.push(Buffer.from([GS, 0x42, 0, GS, 0x21, 0, ESC, 0x45, 0, ESC, 0x61, 0, FS, 0x2e, ESC, 0x64, 4, GS, 0x56, 0x42, 0])); // 원래대로 + 여백 + 자르기
+  return Buffer.concat(out);
+}
+
+// 윈도우 인쇄 대기열에 RAW 데이터로 넣는 작은 PowerShell 스크립트 (추가 설치 없음)
+const RAW_PS1 = `param([string]$Printer, [string]$Path)
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @"
+using System; using System.Runtime.InteropServices;
+public static class PhRaw {
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public class DOCINFO { public string pDocName; public string pOutputFile; public string pDataType; }
+  [DllImport("winspool.drv", CharSet=CharSet.Unicode, SetLastError=true)] public static extern bool OpenPrinter(string n, out IntPtr h, IntPtr d);
+  [DllImport("winspool.drv", SetLastError=true)] public static extern bool ClosePrinter(IntPtr h);
+  [DllImport("winspool.drv", CharSet=CharSet.Unicode, SetLastError=true)] public static extern int StartDocPrinter(IntPtr h, int l, DOCINFO di);
+  [DllImport("winspool.drv", SetLastError=true)] public static extern bool EndDocPrinter(IntPtr h);
+  [DllImport("winspool.drv", SetLastError=true)] public static extern bool StartPagePrinter(IntPtr h);
+  [DllImport("winspool.drv", SetLastError=true)] public static extern bool EndPagePrinter(IntPtr h);
+  [DllImport("winspool.drv", SetLastError=true)] public static extern bool WritePrinter(IntPtr h, byte[] b, int c, out int w);
+  public static void Send(string printer, byte[] data) {
+    IntPtr h; if (!OpenPrinter(printer, out h, IntPtr.Zero)) throw new Exception("OpenPrinter " + Marshal.GetLastWin32Error());
+    try {
+      var di = new DOCINFO { pDocName = "PASTA HOUSE 주방 영수증", pDataType = "RAW" };
+      if (StartDocPrinter(h, 1, di) == 0) throw new Exception("StartDoc " + Marshal.GetLastWin32Error());
+      StartPagePrinter(h); int w; bool ok = WritePrinter(h, data, data.Length, out w); EndPagePrinter(h); EndDocPrinter(h);
+      if (!ok || w != data.Length) throw new Exception("WritePrinter " + Marshal.GetLastWin32Error());
+    } finally { ClosePrinter(h); }
   }
 }
+"@
+[PhRaw]::Send($Printer, [System.IO.File]::ReadAllBytes($Path))
+`;
+
+let printing = Promise.resolve();
+/** 글자 영수증을 고른 프린터로 바로 출력. { ok, reason } */
+function printLines(lines) {
+  const name = printerName();
+  if (!name) return Promise.resolve({ ok: false, reason: 'no_printer' });
+  const job = printing.then(() => new Promise((resolve) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ph-print-'));
+    const ps1 = path.join(dir, 'raw.ps1');
+    const bin = path.join(dir, 'ticket.bin');
+    const done = (r) => { fs.rm(dir, { recursive: true, force: true }, () => undefined); resolve(r); };
+    try {
+      fs.writeFileSync(ps1, '\ufeff' + RAW_PS1, 'utf8');
+      fs.writeFileSync(bin, escpos(lines));
+    } catch (e) { done({ ok: false, reason: String(e.message || e) }); return; }
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ps1, '-Printer', name, '-Path', bin],
+      { windowsHide: true, timeout: 30000 },
+      (err, _out, errOut) => done(err ? { ok: false, reason: (String(errOut || '').trim().split('\n').pop() || err.message).slice(0, 200) } : { ok: true, reason: '' }));
+  }));
+  printing = job.catch(() => undefined);
+  return job;
+}
+
+const testLines = () => [
+  { t: 'PASTA HOUSE 룸서비스', a: 'c' },
+  { t: '테스트 인쇄', a: 'c', s: 2, b: true },
+  { hr: true },
+  { t: '이 종이가 나오면 주방 프린터', a: 'c' },
+  { t: '연결이 끝난 것입니다.', a: 'c' },
+  { t: new Date().toLocaleString('ko-KR'), a: 'c' },
+];
 
 function printerMenu() {
   if (VARIANT !== 'admin') return [];
@@ -313,7 +372,7 @@ function printerMenu() {
       label: '주방 프린터 테스트 인쇄',
       enabled: !!cur,
       click: async () => {
-        const r = await printHtml(TEST_HTML);
+        const r = await printLines(testLines());
         tray.displayBalloon({ iconType: r.ok ? 'info' : 'error', title: V.title, content: r.ok ? '테스트 인쇄를 보냈습니다.' : `인쇄하지 못했습니다: ${r.reason}` });
       },
     },
@@ -373,11 +432,11 @@ ipcMain.on('ph:pending', (event, n) => {
 });
 
 // 웹페이지(주문판)가 주방 영수증을 보냅니다
-ipcMain.handle('ph:print', async (event, html) => {
+ipcMain.handle('ph:print-lines', async (event, lines) => {
   const url = event.senderFrame ? event.senderFrame.url : '';
   if (!url.startsWith(ORIGIN)) return { ok: false, reason: 'forbidden' };
-  if (typeof html !== 'string' || html.length > 300000) return { ok: false, reason: 'bad_request' };
-  return printHtml(html);
+  if (!Array.isArray(lines) || lines.length > 300) return { ok: false, reason: 'bad_request' };
+  return printLines(lines);
 });
 
 app.on('second-instance', () => showWindow(true));

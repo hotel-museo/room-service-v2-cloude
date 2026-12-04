@@ -5,7 +5,7 @@ interface Window {
   phDesktop?: {
     isDesktop: true;
     setPending: (n: number) => void;
-    /** 1.2 이상: 고른 프린터로 바로 출력 */
-    printHtml?: (html: string) => Promise<{ ok: boolean; reason: string }>;
+    /** 1.3 이상: 주방 영수증을 글자 방식으로 고른 프린터에 바로 출력 */
+    printLines?: (lines: import('./admin/print').TicketLine[]) => Promise<{ ok: boolean; reason: string }>;
   };
 }

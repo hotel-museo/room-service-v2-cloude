@@ -1,7 +1,7 @@
 {
   "name": "pasta-house-order",
   "productName": "PASTA HOUSE Order",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "PASTA HOUSE 룸서비스 새 주문 알림 (보테가 관리자용)",
   "author": "Hotel Museo",
   "main": "main.js",
@@ -16,5 +16,8 @@
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8"
   },
-  "phVariant": "admin"
+  "phVariant": "admin",
+  "dependencies": {
+    "iconv-lite": "^0.6.3"
+  }
 }
