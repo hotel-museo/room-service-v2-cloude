@@ -30,6 +30,8 @@ body {
   background-size: 700px 700px;
   -webkit-font-smoothing: antialiased;
 }
+/* 첫 화면이 뜨기 전에는 어두운 바탕 (크림색·대리석 화면이 잠깐 보이지 않게) */
+body.booting, :root[data-store] body.booting { background: #100c09; background-image: none; }
 #root { max-width: var(--maxw); margin: 0 auto; min-height: 100vh; }
 button { font: inherit; color: inherit; }
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--terracotta); outline-offset: 2px; }

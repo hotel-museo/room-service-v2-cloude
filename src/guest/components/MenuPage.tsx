@@ -103,6 +103,14 @@ export function MenuPage({ store, skipIntro, lang, t, menus, sets, labels, servi
   const HERO_PHOTOS = brand.photos;
   // 사진 넘김: 새 사진이 이전 사진 '위에서' 서서히 나타나게 (둘이 같이 흐려지며 배경이 비치는 깜빡임 방지)
   const [hero, setHero] = useState({ cur: 0, prev: -1 });
+  // 첫 사진이 뜬 다음에 로고를 그림 (인터넷이 느릴 때 빈 바탕에 로고만 보이지 않게, 6초 넘으면 그냥 보여줌)
+  const [photoReady, setPhotoReady] = useState(false);
+  useEffect(() => {
+    const img = brandRef.current?.querySelector<HTMLImageElement>('.hero-img');
+    if (img?.complete && img.naturalWidth) setPhotoReady(true);
+    const t = window.setTimeout(() => setPhotoReady(true), 6000);
+    return () => window.clearTimeout(t);
+  }, []);
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const id = window.setInterval(() => setHero((h) => ({ cur: (h.cur + 1) % HERO_PHOTOS.length, prev: h.cur })), 5500);
@@ -193,13 +201,13 @@ export function MenuPage({ store, skipIntro, lang, t, menus, sets, labels, servi
               return (
                 <div key={p.url} className={`hero-slide${p.band ? ' hero-slide--band' : ''}${i === hero.cur ? ` is-on${hero.prev < 0 ? ' is-first' : ''}` : i === hero.prev ? ' is-prev' : ''}`}>
                   {p.band && <img className="hero-bg" src={p.url} alt="" decoding="async" />}
-                  <img className="hero-img" src={p.url} loading="eager" fetchPriority={i === 0 ? 'high' : 'low'} alt="" style={{ objectPosition: p.pos, filter }} decoding="async" />
+                  <img className="hero-img" src={p.url} onLoad={i === 0 ? () => setPhotoReady(true) : undefined} loading="eager" fetchPriority={i === 0 ? 'high' : 'low'} alt="" style={{ objectPosition: p.pos, filter }} decoding="async" />
                 </div>
               );
             })}
           </div>
           <div className="hero-light" aria-hidden="true"><i /><i /><b /></div>
-          <div className={`hero-logo hero-logo--${store}`} ref={logoRef} role="img" aria-label={brand.label}>
+          <div className={`hero-logo hero-logo--${store}`} ref={logoRef} hidden={!photoReady && !introSeen} role="img" aria-label={brand.label}>
             <div className="hero-rule" />
             <div className="hero-word" aria-hidden="true">{letters(brand.words[0], 250)}</div>
             <div className="hero-word hero-word--2" aria-hidden="true">{letters(brand.words[1], 250 + brand.words[0].length * 70 + 100)}</div>
