@@ -13,14 +13,18 @@ import type { Order } from '../lib/types';
 /** 프로그램에 보내는 영수증 한 줄. s: 0 보통 | 1 세로 2배 | 2 가로·세로 2배, inv: 흰 글씨 검정 바탕 */
 export type TicketLine = { t?: string; a?: 'c' | 'r'; s?: 0 | 1 | 2; b?: boolean; inv?: boolean; hr?: boolean };
 
+/** 객실 번호 옆 결제 표시: 투숙객 후불(객실 합산) = GL, 그 외 = 카드 */
+const payTag = (o: Order) => (o.payment_method === 'checkout' ? 'GL' : '카드');
+
 const COLS = 42; // 80mm 기본 글꼴 한 줄 칸 수 (한글은 2칸)
 const cols = (s: string) => [...s].reduce((n, ch) => n + (/[\u1100-\u11ff\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(ch) ? 2 : 1), 0);
 const row = (l: string, r: string): TicketLine => ({ t: l + ' '.repeat(Math.max(1, COLS - cols(l) - cols(r))) + r });
 
 function ticketLines(o: Order): TicketLine[] {
+  const pay = payTag(o);
   const L: TicketLine[] = [
     { t: 'PASTA HOUSE 룸서비스', a: 'c' },
-    { t: `${o.room_number ?? ''}호`, a: 'c', s: 2, b: true },
+    { t: `${o.room_number ?? ''}호  ${pay}`, a: 'c', s: 2, b: true },
     { t: `주문 #${String(o.id).padStart(4, '0')}  주문 ${kstTime(o.created_at)}  접수 ${kstTime(o.accepted_at ?? new Date().toISOString())}`, a: 'c' },
     { t: `약속 ${o.estimated_minutes ?? ''}분`, a: 'c', s: 1, b: true },
     { hr: true },
@@ -69,7 +73,7 @@ hr { border: 0; border-top: 1px dashed #000; margin: 8px 0; }
 .row { display: flex; justify-content: space-between; font-size: 14px; }
 </style></head><body>
 <div class="meta">PASTA HOUSE 룸서비스</div>
-<div class="room">${escapeHtml(o.room_number ?? '')}호</div>
+<div class="room">${escapeHtml(o.room_number ?? '')}호&nbsp;&nbsp;${payTag(o)}</div>
 <div class="meta">주문 #${String(o.id).padStart(4, '0')} · 주문 ${kstTime(o.created_at)} · 접수 ${kstTime(o.accepted_at ?? new Date().toISOString())}</div>
 <div class="meta"><b>약속 ${o.estimated_minutes ?? ''}분</b></div>
 <hr>${items}<hr>
