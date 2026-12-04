@@ -26,7 +26,7 @@ function ticketLines(o: Order): TicketLine[] {
     { hr: true },
   ];
   for (const it of o.order_items ?? []) {
-    L.push({ t: `${it.quantity}x ${it.name}`, s: 1, b: true });
+    L.push({ ...row(it.name, `${it.quantity}개`), s: 1, b: true });
     if (it.is_set) for (const c of it.set_components ?? []) for (const i of c.items) L.push({ t: `    - ${i.name}` });
     for (const op of it.options ?? []) L.push({ t: `    + ${op.name}`, b: true });
   }
@@ -51,7 +51,7 @@ export async function printTicket(o: Order): Promise<void> {
     .map((it) => {
       const sub = it.is_set ? (it.set_components ?? []).flatMap((c) => c.items.map((i) => i.name)) : [];
       const opts = (it.options ?? []).map((op) => op.name);
-      return `<div class="it"><b>${it.quantity}×</b> ${escapeHtml(it.name)}</div>${sub.map((n) => `<div class="sub">- ${escapeHtml(n)}</div>`).join('')}${opts.map((n) => `<div class="sub opt">+ ${escapeHtml(n)}</div>`).join('')}`;
+      return `<div class="it row"><span>${escapeHtml(it.name)}</span><span>${it.quantity}개</span></div>${sub.map((n) => `<div class="sub">- ${escapeHtml(n)}</div>`).join('')}${opts.map((n) => `<div class="sub opt">+ ${escapeHtml(n)}</div>`).join('')}`;
     })
     .join('');
   const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>주방 영수증 ${o.id}</title>
@@ -62,6 +62,7 @@ body { font-family: 'Noto Sans KR', 'Malgun Gothic', sans-serif; width: 72mm; ma
 .meta { font-size: 13px; text-align: center; }
 hr { border: 0; border-top: 1px dashed #000; margin: 8px 0; }
 .it { font-size: 18px; font-weight: 700; margin: 6px 0 2px; }
+.it.row { font-size: 18px; }
 .sub { font-size: 14px; margin-left: 18px; }
 .opt { font-weight: 700; }
 .note { background: #000; color: #fff; padding: 6px 8px; font-size: 16px; font-weight: 700; margin: 8px 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
