@@ -65,7 +65,8 @@ export function Board() {
   const [rejecting, setRejecting] = useState<Order | null>(null);
   const [reason, setReason] = useState('');
   const [query, setQuery] = useState('');
-  const [autoPrint, setAutoPrint] = useState(() => localStorage.getItem('ph-auto-print') === '1');
+  // 자동 인쇄: 'PASTA HOUSE 주문' 프로그램에서는 기본으로 켜짐 (꺼 두면 그 설정을 기억), 일반 브라우저에서는 기본 꺼짐
+  const [autoPrint, setAutoPrint] = useState(() => (localStorage.getItem('ph-auto-print') ?? (window.phDesktop ? '1' : '0')) === '1');
   const [previewOpen, setPreviewOpen] = useState(() => localStorage.getItem('ph-preview-open') === '1');
   const togglePreview = () => {
     const v = !previewOpen;
