@@ -35,7 +35,7 @@ button { font: inherit; color: inherit; }
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--terracotta); outline-offset: 2px; }
 img { display: block; }
 
-.loading { min-height: 100vh; display: grid; place-items: center; font-family: var(--serif); letter-spacing: 0.3em; color: var(--terracotta); }
+.loading { min-height: 100vh; display: grid; place-items: center; font-family: var(--serif); letter-spacing: 0.3em; color: transparent; background: #14100d; }
 .serif-it { font-family: var(--serif); font-style: italic; font-size: 15px; color: var(--muted); }
 .muted { color: var(--muted); font-size: 13px; }
 
@@ -44,7 +44,8 @@ img { display: block; }
 .hero-brand {
   position: relative; overflow: hidden;
   height: 100vh; height: 100svh; min-height: 520px; max-height: 1000px;
-  background: var(--terracotta); color: var(--cream);
+  /* 사진이 뜨기 전 바탕: 테라코타 단색(예전 로고 화면) 대신 어두운 색 */
+  background: #1c120d; color: var(--cream);
   display: flex; align-items: center; justify-content: center;
 }
 /* 테라코타 위에 모래알 질감을 아주 옅게 */
@@ -372,6 +373,8 @@ html.on-home, html.on-home body { background: #08190f; overflow: hidden; overscr
 /* 새 사진은 위에서 서서히 나타나고, 이전 사진은 그 아래에 그대로 있다가 덮이면 사라짐 → 깜빡임 없음 */
 .hero-slide.is-prev { opacity: 1; z-index: 1; }
 .hero-slide.is-on { opacity: 1; z-index: 2; animation: hero-in 1.6s cubic-bezier(.4,0,.2,1) both; }
+/* 처음 들어올 때는 첫 사진을 바로 보여줌 (사진이 서서히 나타나는 동안 뒤의 단색 로고 화면이 먼저 보이던 문제) */
+.hero-slide.is-first { animation: none; }
 @keyframes hero-in { from { opacity: 0; } to { opacity: 1; } }
 .hero-slide .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1); }
 .hero-slide.is-on .hero-img { transform: scale(1.05); transition: transform 7s cubic-bezier(.2,.6,.3,1); }

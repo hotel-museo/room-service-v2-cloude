@@ -191,9 +191,9 @@ export function MenuPage({ store, skipIntro, lang, t, menus, sets, labels, servi
             {HERO_PHOTOS.map((p, i) => {
               const filter = p.dim < 1 ? `brightness(${p.dim})` : undefined;
               return (
-                <div key={p.url} className={`hero-slide${p.band ? ' hero-slide--band' : ''}${i === hero.cur ? ' is-on' : i === hero.prev ? ' is-prev' : ''}`}>
+                <div key={p.url} className={`hero-slide${p.band ? ' hero-slide--band' : ''}${i === hero.cur ? ` is-on${hero.prev < 0 ? ' is-first' : ''}` : i === hero.prev ? ' is-prev' : ''}`}>
                   {p.band && <img className="hero-bg" src={p.url} alt="" decoding="async" />}
-                  <img className="hero-img" src={p.url} alt="" style={{ objectPosition: p.pos, filter }} decoding="async" />
+                  <img className="hero-img" src={p.url} loading="eager" fetchPriority={i === 0 ? 'high' : 'low'} alt="" style={{ objectPosition: p.pos, filter }} decoding="async" />
                 </div>
               );
             })}
