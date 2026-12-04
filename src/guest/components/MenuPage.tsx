@@ -12,10 +12,11 @@ import type { StoreId } from '../../lib/store';
 const B = import.meta.env.BASE_URL;
 // dim = 사진이 밝아 로고가 묻힐 때 더 어둡게 (1 = 그대로)
 interface HeroPhoto { url: string; pos: string; dim: number; /** true: 화면 가운데 띠에 크게 + 뒤는 같은 사진을 흐리게 (가로 사진을 덜 잘라서 보여줌) */ band?: boolean }
+// 세로 9:16 사진 (2026-12-04 교체). 가운데 흰 부라타·치즈가 로고를 가리지 않게 dim으로 조금 어둡게
 const PASTA_PHOTOS: HeroPhoto[] = [
-  { url: `${B}pasta/table.jpg`, pos: '42% 50%', dim: 1, band: true },
-  { url: `${B}pasta/pomodoro.jpg`, pos: '52% 50%', dim: 0.68, band: true }, // 가운데 흰 치즈 때문에 더 어둡게
-  { url: `${B}pasta/salad.jpg`, pos: '58% 45%', dim: 0.85, band: true },
+  { url: `${B}pasta/table.jpg`, pos: '50% 50%', dim: 1 },
+  { url: `${B}pasta/pomodoro.jpg`, pos: '50% 50%', dim: 0.9 },
+  { url: `${B}pasta/salad.jpg`, pos: '50% 50%', dim: 0.95 },
 ];
 /** AMERICANO LOUNGE 인트로 (가로 사진이라 세로 화면에서는 가운데만 보임 → pos로 주인공 위치 맞춤) */
 const CAFE_PHOTOS: HeroPhoto[] = [

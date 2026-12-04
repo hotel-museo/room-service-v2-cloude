@@ -12,7 +12,7 @@ import { Back } from './Icons';
  */
 const B = import.meta.env.BASE_URL;
 const CARD: Record<StoreId, { img: string; pos: string; sub: StringKey; lines: string[] }> = {
-  pasta: { img: `${B}pasta/table.jpg`, pos: '42% 50%', sub: 'store_pasta_sub', lines: ['PASTA HOUSE'] },
+  pasta: { img: `${B}pasta/table.jpg`, pos: '50% 52%', sub: 'store_pasta_sub', lines: ['PASTA HOUSE'] },
   cafe: { img: `${B}cafe/lounge.jpg`, pos: '46% 50%', sub: 'store_cafe_sub', lines: ['AMERICANO', 'LOUNGE'] },
 };
 
