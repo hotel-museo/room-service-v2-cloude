@@ -304,12 +304,16 @@ img { display: block; }
 .pill--icon { width: 40px; padding: 0; justify-content: center; }
 /* 호텔 첫 화면은 화면에 딱 고정 — 스크롤해도 뒤의 PASTA HOUSE 배경이 보이지 않게 */
 html.on-home, html.on-home body { background: #08190f; overflow: hidden; overscroll-behavior: none; }
-.home { position: fixed; inset: 0; overflow: hidden; color: #f4efe6; background: #08190f; font-family: var(--sans); }
-.home-slides { position: absolute; inset: 0; }
-.home-slide { position: absolute; inset: 0; opacity: 0; transition: opacity 1.6s cubic-bezier(.4,0,.2,1); }
-.home-slide.is-on { opacity: 1; }
-.home-slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.04); transition: transform 8s cubic-bezier(.2,.6,.3,1); }
-.home-slide.is-on img { transform: scale(1.12); }
+.home { position: fixed; inset: 0; overflow: hidden; color: #f4efe6; background: #100c09; font-family: var(--sans); }
+.home-slides { position: absolute; inset: 0; z-index: 0; } /* 사진끼리만 겹침 순서를 정하고, 어두운 막·글자는 항상 위 */
+.home-slide { position: absolute; inset: 0; opacity: 0; z-index: 0; }
+/* 새 사진은 이전 사진 위에서 서서히 나타남 → 둘이 같이 흐려지며 바탕이 비치는 깜빡임 없음. 첫 사진은 바로 */
+.home-slide.is-prev { opacity: 1; z-index: 1; }
+.home-slide.is-on { opacity: 1; z-index: 2; animation: hero-in 1.6s cubic-bezier(.4,0,.2,1) both; }
+.home-slide.is-first { animation: none; }
+.home-slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1); }
+.home-slide.is-on img { transform: scale(1.06); transition: transform 8s cubic-bezier(.2,.6,.3,1); }
+.home-slide.is-prev img { transform: scale(1.06); }
 .home-slide::after { content: ''; position: absolute; inset: 0; background-image: url('/sand-grain.png'); background-size: 200px 200px; mix-blend-mode: soft-light; opacity: 0.25; }
 .home-shade { position: absolute; inset: 0; background:
   linear-gradient(to bottom, rgba(5,12,8,0.55) 0%, rgba(5,12,8,0) 22%),
