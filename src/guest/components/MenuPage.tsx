@@ -11,13 +11,14 @@ import type { StoreId } from '../../lib/store';
 /** PASTA HOUSE 인트로 배경 사진 (천천히 바뀜). pos = 세로 화면에서 보이는 위치 */
 const B = import.meta.env.BASE_URL;
 // dim = 사진이 밝아 로고가 묻힐 때 더 어둡게 (1 = 그대로)
-const PASTA_PHOTOS = [
-  { url: `${B}pasta/table.jpg`, pos: '42% 50%', dim: 1 },
-  { url: `${B}pasta/pomodoro.jpg`, pos: '52% 50%', dim: 0.68 }, // 가운데 흰 치즈 때문에 더 어둡게
-  { url: `${B}pasta/salad.jpg`, pos: '58% 45%', dim: 0.85 }, // 왼쪽 아래 글씨는 세로 화면에서 잘려 보이지 않음
+interface HeroPhoto { url: string; pos: string; dim: number; /** true: 화면 가운데 띠에 크게 + 뒤는 같은 사진을 흐리게 (가로 사진을 덜 잘라서 보여줌) */ band?: boolean }
+const PASTA_PHOTOS: HeroPhoto[] = [
+  { url: `${B}pasta/table.jpg`, pos: '42% 50%', dim: 1, band: true },
+  { url: `${B}pasta/pomodoro.jpg`, pos: '52% 50%', dim: 0.68, band: true }, // 가운데 흰 치즈 때문에 더 어둡게
+  { url: `${B}pasta/salad.jpg`, pos: '58% 45%', dim: 0.85, band: true },
 ];
 /** AMERICANO LOUNGE 인트로 (가로 사진이라 세로 화면에서는 가운데만 보임 → pos로 주인공 위치 맞춤) */
-const CAFE_PHOTOS = [
+const CAFE_PHOTOS: HeroPhoto[] = [
   { url: `${B}cafe/lounge.jpg`, pos: '46% 50%', dim: 0.9 },
   { url: `${B}cafe/espresso.jpg`, pos: '58% 50%', dim: 1 },
   { url: `${B}cafe/terrace.jpg`, pos: '40% 50%', dim: 0.9 },
@@ -25,7 +26,7 @@ const CAFE_PHOTOS = [
 ];
 
 /** 가게별 인트로 로고 */
-const BRAND: Record<StoreId, { photos: typeof PASTA_PHOTOS; words: [string, string]; by: string; label: string }> = {
+const BRAND: Record<StoreId, { photos: HeroPhoto[]; words: [string, string]; by: string; label: string }> = {
   pasta: { photos: PASTA_PHOTOS, words: ['PASTA', 'HOUSE'], by: 'BY BOTTEGA', label: 'PASTA HOUSE by BOTTEGA' },
   cafe: { photos: CAFE_PHOTOS, words: ['AMERICANO', 'LOUNGE'], by: 'HOTEL MUSEO', label: 'AMERICANO LOUNGE' },
 };
@@ -99,10 +100,11 @@ export function MenuPage({ store, skipIntro, lang, t, menus, sets, labels, servi
   const [introSeen] = useState(() => isPreview || skipIntro);
   const brand = BRAND[store];
   const HERO_PHOTOS = brand.photos;
-  const [heroIdx, setHeroIdx] = useState(0);
+  // 사진 넘김: 새 사진이 이전 사진 '위에서' 서서히 나타나게 (둘이 같이 흐려지며 배경이 비치는 깜빡임 방지)
+  const [hero, setHero] = useState({ cur: 0, prev: -1 });
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const id = window.setInterval(() => setHeroIdx((i) => (i + 1) % HERO_PHOTOS.length), 5500);
+    const id = window.setInterval(() => setHero((h) => ({ cur: (h.cur + 1) % HERO_PHOTOS.length, prev: h.cur })), 5500);
     return () => window.clearInterval(id);
   }, []);
 
@@ -185,11 +187,15 @@ export function MenuPage({ store, skipIntro, lang, t, menus, sets, labels, servi
       <section className="hero">
         <div className={`hero-brand${introSeen ? ' is-seen' : ''}`} ref={brandRef}>
           <div className="hero-slides" aria-hidden="true">
-            {HERO_PHOTOS.map((p, i) => (
-              <div key={p.url} className={`hero-slide${i === heroIdx ? ' is-on' : ''}`}>
-                <img src={p.url} alt="" style={{ objectPosition: p.pos, filter: p.dim < 1 ? `brightness(${p.dim})` : undefined }} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" />
-              </div>
-            ))}
+            {HERO_PHOTOS.map((p, i) => {
+              const filter = p.dim < 1 ? `brightness(${p.dim})` : undefined;
+              return (
+                <div key={p.url} className={`hero-slide${p.band ? ' hero-slide--band' : ''}${i === hero.cur ? ' is-on' : i === hero.prev ? ' is-prev' : ''}`}>
+                  {p.band && <img className="hero-bg" src={p.url} alt="" decoding="async" />}
+                  <img className="hero-img" src={p.url} alt="" style={{ objectPosition: p.pos, filter }} decoding="async" />
+                </div>
+              );
+            })}
           </div>
           <div className="hero-light" aria-hidden="true"><i /><i /><b /></div>
           <div className={`hero-logo hero-logo--${store}`} ref={logoRef} role="img" aria-label={brand.label}>

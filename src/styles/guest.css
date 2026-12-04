@@ -367,14 +367,23 @@ html.on-home, html.on-home body { background: #08190f; overflow: hidden; overscr
 .hero-brand .hero-logo, .hero-brand .hero-cue { z-index: 2; }
 /* 인트로 배경 사진: 천천히 교차되고, 글씨가 잘 읽히도록 테라코타 빛으로 어둡게 덮음 */
 .hero-slides { position: absolute; inset: 0; z-index: 0; }
-.hero-slide { position: absolute; inset: 0; opacity: 0; transition: opacity 1.6s cubic-bezier(.4,0,.2,1); }
-.hero-slide.is-on { opacity: 1; }
-.hero-slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.04); transition: transform 7s cubic-bezier(.2,.6,.3,1); }
-.hero-slide.is-on img { transform: scale(1.12); }
+.hero-slide { position: absolute; inset: 0; opacity: 0; z-index: 0; }
+.hero-slides::after { z-index: 3; } /* 어둡게 덮는 막은 항상 사진 위 */
+/* 새 사진은 위에서 서서히 나타나고, 이전 사진은 그 아래에 그대로 있다가 덮이면 사라짐 → 깜빡임 없음 */
+.hero-slide.is-prev { opacity: 1; z-index: 1; }
+.hero-slide.is-on { opacity: 1; z-index: 2; animation: hero-in 1.6s cubic-bezier(.4,0,.2,1) both; }
+@keyframes hero-in { from { opacity: 0; } to { opacity: 1; } }
+.hero-slide .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1); }
+.hero-slide.is-on .hero-img { transform: scale(1.05); transition: transform 7s cubic-bezier(.2,.6,.3,1); }
+.hero-slide.is-prev .hero-img { transform: scale(1.05); }
+/* 가로 사진을 덜 잘라서: 가운데 띠에 사진, 위아래는 같은 사진을 흐리게 */
+.hero-slide--band .hero-bg { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); object-fit: cover; filter: blur(26px) brightness(0.55) saturate(1.1); }
+.hero-slide--band .hero-img { inset: auto 0; top: 16%; height: 68%; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 86%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 86%, transparent 100%); }
+.hero-slide--band.is-on .hero-img, .hero-slide--band.is-prev .hero-img { transform: scale(1.03); }
 .hero-slides::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 75% 32% at 50% 50%, rgba(28, 10, 4, 0.55), rgba(28, 10, 4, 0) 100%), linear-gradient(180deg, rgba(40, 14, 6, 0.58) 0%, rgba(60, 20, 8, 0.48) 45%, rgba(40, 14, 6, 0.66) 100%); }
 .hero-slides ~ .hero-light { opacity: 0.45; }
 .hero-brand .hero-word, .hero-brand .hero-by { text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35); }
-@media (prefers-reduced-motion: reduce) { .hero-slide, .hero-slide img { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hero-slide, .hero-slide img { transition: none; animation: none; } }
 @media (prefers-reduced-motion: reduce) { .hero-light i, .hero-light b { animation: none; } .hero-light b { display: none; } }
 
 /* 후불 동의 */
