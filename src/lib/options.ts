@@ -43,9 +43,12 @@ export function groupDesc(g: OptionGroup, lang: Lang): string {
   return g.description || '';
 }
 
-/** 필수 1개짜리 그룹은 첫 항목(대부분 "기본")을 미리 골라 둡니다 */
+/**
+ * 필수 1개짜리 그룹은 첫 항목(대부분 "기본")을 미리 골라 둡니다.
+ * 단, 첫 항목에 추가 금액이 있으면 손님이 모르고 비싼 걸 고르게 되므로 미리 고르지 않습니다.
+ */
 export function defaultSelection(groups: OptionGroup[]): number[] {
-  return groups.filter((g) => g.min_select === 1 && g.max_select === 1).map((g) => g.option_items[0].id);
+  return groups.filter((g) => g.min_select === 1 && g.max_select === 1 && g.option_items[0]?.price === 0).map((g) => g.option_items[0].id);
 }
 
 export function isSelectionValid(groups: OptionGroup[], selected: number[]): boolean {
