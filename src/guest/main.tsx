@@ -4,6 +4,7 @@ import '../styles/guest.css';
 import { GuestApp } from './GuestApp';
 import { isPreview } from '../lib/preview';
 
+requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('booting')));
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <GuestApp />

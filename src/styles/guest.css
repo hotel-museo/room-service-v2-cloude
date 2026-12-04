@@ -30,12 +30,14 @@ body {
   background-size: 700px 700px;
   -webkit-font-smoothing: antialiased;
 }
+/* 첫 화면이 뜨기 전에는 어두운 바탕 (크림색·대리석 화면이 잠깐 보이지 않게) */
+body.booting { background: #100c09; background-image: none; }
 #root { max-width: var(--maxw); margin: 0 auto; min-height: 100vh; }
 button { font: inherit; color: inherit; }
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--terracotta); outline-offset: 2px; }
 img { display: block; }
 
-.loading { min-height: 100vh; display: grid; place-items: center; font-family: var(--serif); letter-spacing: 0.3em; color: var(--terracotta); }
+.loading { min-height: 100vh; display: grid; place-items: center; font-family: var(--serif); letter-spacing: 0.3em; color: transparent; background: #14100d; }
 .serif-it { font-family: var(--serif); font-style: italic; font-size: 15px; color: var(--muted); }
 .muted { color: var(--muted); font-size: 13px; }
 
@@ -44,7 +46,8 @@ img { display: block; }
 .hero-brand {
   position: relative; overflow: hidden;
   height: 100vh; height: 100svh; min-height: 520px; max-height: 1000px;
-  background: var(--terracotta); color: var(--cream);
+  /* 사진이 뜨기 전 바탕: 테라코타 단색(예전 로고 화면) 대신 어두운 색 */
+  background: #1c120d; color: var(--cream);
   display: flex; align-items: center; justify-content: center;
 }
 /* 테라코타 위에 모래알 질감을 아주 옅게 */
@@ -301,12 +304,16 @@ img { display: block; }
 .pill--icon { width: 40px; padding: 0; justify-content: center; }
 /* 호텔 첫 화면은 화면에 딱 고정 — 스크롤해도 뒤의 PASTA HOUSE 배경이 보이지 않게 */
 html.on-home, html.on-home body { background: #08190f; overflow: hidden; overscroll-behavior: none; }
-.home { position: fixed; inset: 0; overflow: hidden; color: #f4efe6; background: #08190f; font-family: var(--sans); }
-.home-slides { position: absolute; inset: 0; }
-.home-slide { position: absolute; inset: 0; opacity: 0; transition: opacity 1.6s cubic-bezier(.4,0,.2,1); }
-.home-slide.is-on { opacity: 1; }
-.home-slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.04); transition: transform 8s cubic-bezier(.2,.6,.3,1); }
-.home-slide.is-on img { transform: scale(1.12); }
+.home { position: fixed; inset: 0; overflow: hidden; color: #f4efe6; background: #100c09; font-family: var(--sans); }
+.home-slides { position: absolute; inset: 0; z-index: 0; } /* 사진끼리만 겹침 순서를 정하고, 어두운 막·글자는 항상 위 */
+.home-slide { position: absolute; inset: 0; opacity: 0; z-index: 0; }
+/* 새 사진은 이전 사진 위에서 서서히 나타남 → 둘이 같이 흐려지며 바탕이 비치는 깜빡임 없음. 첫 사진은 바로 */
+.home-slide.is-prev { opacity: 1; z-index: 1; }
+.home-slide.is-on { opacity: 1; z-index: 2; animation: hero-in 1.6s cubic-bezier(.4,0,.2,1) both; }
+.home-slide.is-first { animation: none; }
+.home-slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1); }
+.home-slide.is-on img { transform: scale(1.06); transition: transform 8s cubic-bezier(.2,.6,.3,1); }
+.home-slide.is-prev img { transform: scale(1.06); }
 .home-slide::after { content: ''; position: absolute; inset: 0; background-image: url('/sand-grain.png'); background-size: 200px 200px; mix-blend-mode: soft-light; opacity: 0.25; }
 .home-shade { position: absolute; inset: 0; background:
   linear-gradient(to bottom, rgba(5,12,8,0.55) 0%, rgba(5,12,8,0) 22%),
@@ -367,14 +374,21 @@ html.on-home, html.on-home body { background: #08190f; overflow: hidden; overscr
 .hero-brand .hero-logo, .hero-brand .hero-cue { z-index: 2; }
 /* 인트로 배경 사진: 천천히 교차되고, 글씨가 잘 읽히도록 테라코타 빛으로 어둡게 덮음 */
 .hero-slides { position: absolute; inset: 0; z-index: 0; }
-.hero-slide { position: absolute; inset: 0; opacity: 0; transition: opacity 1.6s cubic-bezier(.4,0,.2,1); }
-.hero-slide.is-on { opacity: 1; }
-.hero-slide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.04); transition: transform 7s cubic-bezier(.2,.6,.3,1); }
-.hero-slide.is-on img { transform: scale(1.12); }
+.hero-slides::after { z-index: 3; } /* 어둡게 덮는 막은 항상 사진 위 */
+.hero-slide { position: absolute; inset: 0; opacity: 0; z-index: 0; }
+/* 새 사진은 위에서 서서히 나타나고, 이전 사진은 그 아래에 그대로 있다가 덮이면 사라짐 → 깜빡임 없음 */
+.hero-slide.is-prev { opacity: 1; z-index: 1; }
+.hero-slide.is-on { opacity: 1; z-index: 2; animation: hero-in 1.6s cubic-bezier(.4,0,.2,1) both; }
+/* 처음 들어올 때는 첫 사진을 바로 보여줌 (사진이 서서히 나타나는 동안 뒤의 단색 로고 화면이 먼저 보이던 문제) */
+.hero-slide.is-first { animation: none; }
+@keyframes hero-in { from { opacity: 0; } to { opacity: 1; } }
+.hero-slide .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1); }
+.hero-slide.is-on .hero-img { transform: scale(1.05); transition: transform 7s cubic-bezier(.2,.6,.3,1); }
+.hero-slide.is-prev .hero-img { transform: scale(1.05); }
 .hero-slides::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse 75% 32% at 50% 50%, rgba(28, 10, 4, 0.55), rgba(28, 10, 4, 0) 100%), linear-gradient(180deg, rgba(40, 14, 6, 0.58) 0%, rgba(60, 20, 8, 0.48) 45%, rgba(40, 14, 6, 0.66) 100%); }
 .hero-slides ~ .hero-light { opacity: 0.45; }
 .hero-brand .hero-word, .hero-brand .hero-by { text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35); }
-@media (prefers-reduced-motion: reduce) { .hero-slide, .hero-slide img { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hero-slide, .hero-slide img { transition: none; animation: none; } }
 @media (prefers-reduced-motion: reduce) { .hero-light i, .hero-light b { animation: none; } .hero-light b { display: none; } }
 
 /* 후불 동의 */

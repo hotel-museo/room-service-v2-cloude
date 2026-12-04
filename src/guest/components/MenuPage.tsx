@@ -10,10 +10,11 @@ import { Back, Globe } from './Icons';
 /** PASTA HOUSE 인트로 배경 사진 (천천히 바뀜). pos = 세로 화면에서 보이는 위치 */
 const B = import.meta.env.BASE_URL;
 // dim = 사진이 밝아 로고가 묻힐 때 더 어둡게 (1 = 그대로)
+// 세로 9:16 사진 (2026-12-04 교체). 가운데 흰 부라타·치즈가 로고를 가리지 않게 dim으로 조금 어둡게
 const HERO_PHOTOS = [
-  { url: `${B}pasta/table.jpg`, pos: '42% 50%', dim: 1 },
-  { url: `${B}pasta/pomodoro.jpg`, pos: '52% 50%', dim: 0.68 }, // 가운데 흰 치즈 때문에 더 어둡게
-  { url: `${B}pasta/salad.jpg`, pos: '58% 45%', dim: 0.85 }, // 왼쪽 아래 글씨는 세로 화면에서 잘려 보이지 않음
+  { url: `${B}pasta/table.jpg`, pos: '50% 50%', dim: 1 },
+  { url: `${B}pasta/pomodoro.jpg`, pos: '50% 50%', dim: 0.9 },
+  { url: `${B}pasta/salad.jpg`, pos: '50% 50%', dim: 0.95 },
 ];
 
 /** 셰프 추천에 띄울 메뉴 (없거나 숨김이면 사진 있는 메뉴로 채움) */
@@ -82,11 +83,20 @@ export function MenuPage({ skipIntro, lang, t, menus, sets, labels, service, hou
   // 관리자 미리보기는 인트로를 건너뛰고 바로 메뉴부터
   // 첫 화면에서 '룸서비스'를 누르면 항상 로고 인트로부터, 장바구니·주문 현황에서 돌아올 때만 바로 메뉴로 (관리자 미리보기도 바로 메뉴)
   const [introSeen] = useState(() => isPreview || skipIntro);
-  const [heroIdx, setHeroIdx] = useState(0);
+  // 사진 넘김: 새 사진이 이전 사진 '위에서' 서서히 나타나게 (둘이 같이 흐려지며 배경이 비치는 깜빡임 방지)
+  const [hero, setHero] = useState({ cur: 0, prev: -1 });
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const id = window.setInterval(() => setHeroIdx((i) => (i + 1) % HERO_PHOTOS.length), 5500);
+    const id = window.setInterval(() => setHero((h) => ({ cur: (h.cur + 1) % HERO_PHOTOS.length, prev: h.cur })), 5500);
     return () => window.clearInterval(id);
+  }, []);
+  // 첫 사진이 뜬 다음에 로고를 그림 (인터넷이 느릴 때 빈 바탕에 로고만 보이지 않게, 6초 넘으면 그냥 보여줌)
+  const [photoReady, setPhotoReady] = useState(false);
+  useEffect(() => {
+    const img = brandRef.current?.querySelector<HTMLImageElement>('.hero-img');
+    if (img?.complete && img.naturalWidth) setPhotoReady(true);
+    const t = window.setTimeout(() => setPhotoReady(true), 6000);
+    return () => window.clearTimeout(t);
   }, []);
 
   useEffect(() => {
@@ -169,13 +179,13 @@ export function MenuPage({ skipIntro, lang, t, menus, sets, labels, service, hou
         <div className={`hero-brand${introSeen ? ' is-seen' : ''}`} ref={brandRef}>
           <div className="hero-slides" aria-hidden="true">
             {HERO_PHOTOS.map((p, i) => (
-              <div key={p.url} className={`hero-slide${i === heroIdx ? ' is-on' : ''}`}>
-                <img src={p.url} alt="" style={{ objectPosition: p.pos, filter: p.dim < 1 ? `brightness(${p.dim})` : undefined }} loading={i === 0 ? 'eager' : 'lazy'} decoding="async" />
+              <div key={p.url} className={`hero-slide${i === hero.cur ? ` is-on${hero.prev < 0 ? ' is-first' : ''}` : i === hero.prev ? ' is-prev' : ''}`}>
+                <img className="hero-img" src={p.url} onLoad={i === 0 ? () => setPhotoReady(true) : undefined} loading="eager" fetchPriority={i === 0 ? 'high' : 'low'} alt="" style={{ objectPosition: p.pos, filter: p.dim < 1 ? `brightness(${p.dim})` : undefined }} decoding="async" />
               </div>
             ))}
           </div>
           <div className="hero-light" aria-hidden="true"><i /><i /><b /></div>
-          <div className="hero-logo" ref={logoRef} role="img" aria-label="PASTA HOUSE by BOTTEGA">
+          <div className="hero-logo" ref={logoRef} hidden={!photoReady && !introSeen} role="img" aria-label="PASTA HOUSE by BOTTEGA">
             <div className="hero-rule" />
             <div className="hero-word" aria-hidden="true">{letters('PASTA', 250)}</div>
             <div className="hero-word" aria-hidden="true">{letters('HOUSE', 600)}</div>

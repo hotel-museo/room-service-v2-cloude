@@ -44,7 +44,9 @@ export function HomePage({ lang, t, room, hasOrder, onRoomService, onMyOrder, on
   onOpenLang: () => void;
 }) {
   const [photos, setPhotos] = useState<Photo[]>(HOTEL_PHOTOS);
-  const [idx, setIdx] = useState(0);
+  // 사진 넘김: 새 사진이 이전 사진 위에서 나타남 (깜빡임 방지), 첫 사진은 바로 보임
+  const [slide, setSlide] = useState({ cur: 0, prev: -1 });
+  const idx = slide.cur;
   const [toast, setToast] = useState('');
   const [contactOpen, setContactOpen] = useState(false);
   const [contacts, setContacts] = useState<Contacts>(EMPTY_CONTACTS);
@@ -67,7 +69,7 @@ export function HomePage({ lang, t, room, hasOrder, onRoomService, onMyOrder, on
 
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const id = window.setInterval(() => setIdx((i) => (i + 1) % photos.length), SLIDE_MS);
+    const id = window.setInterval(() => setSlide((h) => ({ cur: (h.cur + 1) % photos.length, prev: h.cur })), SLIDE_MS);
     return () => window.clearInterval(id);
   }, [photos.length]);
 
@@ -89,7 +91,7 @@ export function HomePage({ lang, t, room, hasOrder, onRoomService, onMyOrder, on
     <main className="home">
       <div className="home-slides" aria-hidden="true">
         {photos.map((p, i) => (
-          <div key={i} className={`home-slide${i === idx ? ' is-on' : ''}`} style={{ background: p.tone }}>
+          <div key={i} className={`home-slide${i === slide.cur ? ` is-on${slide.prev < 0 ? ' is-first' : ''}` : i === slide.prev ? ' is-prev' : ''}`} style={p.url ? undefined : { background: p.tone }}>
             {p.url && <img src={p.url} alt="" style={p.pos ? { objectPosition: p.pos } : undefined} decoding="async" fetchPriority={i === 0 ? 'high' : 'low'} />}
           </div>
         ))}
