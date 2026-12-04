@@ -61,4 +61,6 @@ const authStorage = {
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storage: authStorage },
+  // 요청할 때마다 그때의 fetch를 씁니다 (확인용 사이트의 예시 데이터가 끼어들 수 있게)
+  global: { fetch: (...args: Parameters<typeof fetch>) => fetch(...args) },
 });

@@ -40,8 +40,12 @@ function FrontRoot() {
   return session ? <FrontApp /> : <Login sub="FRONT DESK" title="프런트 로그인" />;
 }
 
-createRoot(document.getElementById('root')!).render(
+// 확인용 사이트(VITE_DEMO=1)는 예시 데이터를 먼저 준비하고 그립니다
+const boot = import.meta.env.VITE_DEMO === '1' ? import('../demo/mock') : Promise.resolve();
+void boot.then(() =>
+  createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <FrontRoot />
   </StrictMode>,
+),
 );

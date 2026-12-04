@@ -47,6 +47,13 @@ export function Login({ sub = 'ROOM SERVICE ADMIN', title = '관리자 로그인
           <div className="brand-sub">{sub}</div>
         </div>
         <h1>{title}</h1>
+        {import.meta.env.VITE_DEMO === '1' && (
+          <p className="login-hint">
+            <b>확인용 사이트</b> · 비밀번호는 아무거나 넣으면 됩니다.<br />
+            보테가 관리자: <b>bottega@demo</b> · 카페: <b>cafe@demo</b> · 프런트: <b>front@demo</b><br />
+            관리자 설정 비밀번호: <b>0000</b>
+          </p>
+        )}
         <label htmlFor="email">이메일</label>
         <input id="email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <label htmlFor="pw">비밀번호</label>

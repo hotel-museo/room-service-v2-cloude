@@ -169,6 +169,10 @@ function StoreApp({ store, lang, t, startOnStatus, onOpenLang, onStores }: {
       setError('미리보기 화면이라 주문이 들어가지 않습니다.');
       return;
     }
+    if (import.meta.env.VITE_DEMO === '1') {
+      setError('확인용 사이트라 주문은 들어가지 않습니다. (실제 주문 화면에서는 여기서 주문이 접수됩니다)');
+      return;
+    }
     setSubmitting(true);
     setError(null);
     const items = toOrderItems(cart.lines, data.menus, data.sets, data.options);
