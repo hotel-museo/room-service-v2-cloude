@@ -1,5 +1,6 @@
 import { won } from '../lib/menu';
-import { escapeHtml, kstDateTime } from '../lib/format';
+import { escapeHtml, kstDateTime, orderNo } from '../lib/format';
+import { STORES, orderStore } from '../lib/store';
 import type { Order } from '../lib/types';
 
 
@@ -12,7 +13,7 @@ export function printFolio(room: string, guest: string, list: Order[]) {
         .map((it) => `<tr><td>${escapeHtml(it.name)} × ${it.quantity}</td><td class="r">${won(it.price * it.quantity)}</td></tr>`)
         .join('');
       const consent = o.checkout_consent_at ? `<tr><td colspan="2" class="cs">✓ 고객 후불 동의 ${kstDateTime(o.checkout_consent_at)}${o.checkout_consent_text ? `<br>“${escapeHtml(o.checkout_consent_text)}”` : ''}</td></tr>` : '';
-      return `<tr class="h"><td colspan="2">#${String(o.id).padStart(4, '0')} · ${kstDateTime(o.created_at)}</td></tr>${items}${consent}`;
+      return `<tr class="h"><td colspan="2">${STORES[orderStore(o)].name} ${orderNo(o.id, o.store)} · ${kstDateTime(o.created_at)}</td></tr>${items}${consent}`;
     })
     .join('');
   const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>룸서비스 이용 내역 ${escapeHtml(room)}호</title>
@@ -30,7 +31,7 @@ tr.h td { padding-top: 8px; font-weight: 700; border-top: 1px dashed #000; }
 .cs { font-size: 11px; padding-top: 4px; line-height: 1.4; }
 .foot { margin-top: 14px; font-size: 11px; text-align: center; }
 </style></head><body>
-<h1>HOTEL MUSEO · PASTA HOUSE</h1>
+<h1>HOTEL MUSEO</h1>
 <div class="c">룸서비스 이용 내역</div>
 <div class="room">${escapeHtml(room)}호</div>
 <div class="c">${escapeHtml(guest || '')}</div>

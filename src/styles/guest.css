@@ -422,3 +422,55 @@ html.on-home, html.on-home body { background: #08190f; overflow: hidden; overscr
 .confirm-total { font-size: 17px; padding-top: 8px; border-top: 1px solid #e7dfd2; }
 .confirm-total b { color: var(--terracotta-ink); }
 .confirm-btns { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; margin-top: 12px; }
+
+/* ================= AMERICANO LOUNGE (카페) =================
+   <html data-store="cafe"> 일 때 테라코타 대신 딥그린 + 브라스 골드, 대리석 대신 크림 */
+:root[data-store='cafe'] {
+  --terracotta: #1e3b30;
+  --terracotta-ink: #1e3b30;
+  --terracotta-soft: #eef2ee;
+  --brass: #b8955c;
+  --brass-2: #e3c995;
+  --cream: #f6f1e7;
+  --line: #e2d9c8;
+}
+:root[data-store='cafe'] body,
+:root[data-store='cafe'] .topbar,
+:root[data-store='cafe'] .bottom-bar,
+:root[data-store='cafe'] .catnav { background-image: none; background-color: #f4efe5; }
+:root[data-store='cafe'] .hero-brand { background: #0f1f18; }
+:root[data-store='cafe'] .hero-brand::after { background: linear-gradient(to bottom, rgba(8, 20, 14, 0), rgba(8, 20, 14, 0.4)); }
+:root[data-store='cafe'] .hero-slides::after {
+  background: radial-gradient(ellipse 80% 30% at 50% 50%, rgba(6, 16, 11, 0.6), rgba(6, 16, 11, 0) 100%),
+    linear-gradient(180deg, rgba(8, 20, 14, 0.62) 0%, rgba(8, 20, 14, 0.55) 45%, rgba(8, 20, 14, 0.75) 100%);
+}
+:root[data-store='cafe'] .hero-light i:nth-child(2) { background: radial-gradient(closest-side, rgba(6, 24, 16, 0.7), rgba(6, 24, 16, 0)); }
+:root[data-store='cafe'] .msec-no,
+:root[data-store='cafe'] .eyebrow { color: var(--brass); }
+.hero-logo--cafe { text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5); }
+.hero-logo--cafe .hero-rule { background: var(--brass-2); }
+.hero-logo--cafe .hero-word { font-size: clamp(34px, 10.6vw, 50px); letter-spacing: 0.2em; padding-left: 0.2em; }
+.hero-logo--cafe .hero-word--2 { font-size: clamp(19px, 5.6vw, 26px); font-weight: 600; letter-spacing: 0.62em; padding-left: 0.62em; color: var(--brass-2); margin-top: -4px; }
+
+/* ================= 가게 선택 (룸서비스 → PASTA HOUSE / AMERICANO LOUNGE) ================= */
+.pick-stores { position: fixed; inset: 0; display: flex; flex-direction: column; background: #10170f; color: #fff; max-width: var(--maxw); margin: 0 auto; padding-bottom: env(safe-area-inset-bottom); }
+.ps-top { display: flex; justify-content: space-between; align-items: center; padding: calc(14px + env(safe-area-inset-top)) 16px 4px; }
+.ps-mark { font-family: var(--serif); font-size: 12px; letter-spacing: 0.3em; padding-left: 0.3em; }
+.ps-head { padding: 12px 22px 16px; }
+.ps-eb { font-family: var(--serif); letter-spacing: 0.32em; font-size: 12px; color: #d8bd8a; }
+.ps-title { margin: 6px 0 0; font-size: 21px; font-weight: 500; line-height: 1.35; word-break: keep-all; }
+.ps-card { position: relative; flex: 1; min-height: 150px; margin: 0 12px 10px; border: 0; padding: 0; border-radius: 20px; overflow: hidden; background: #222; color: #fff; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ps-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .5s ease; }
+.ps-card:active img { transform: scale(1.03); }
+.ps-card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, 0.05) 30%, rgba(0, 0, 0, 0.74)); }
+.ps-bar { position: absolute; top: 16px; left: 18px; z-index: 1; width: 28px; height: 3px; }
+.ps-card--pasta .ps-bar { background: #b54a25; }
+.ps-card--cafe .ps-bar { background: #b8955c; }
+.ps-txt { position: absolute; left: 20px; right: 20px; bottom: 18px; z-index: 1; display: flex; flex-direction: column; gap: 6px; }
+.ps-name { font-family: var(--serif); font-size: clamp(25px, 7.6vw, 32px); font-weight: 600; letter-spacing: 0.14em; line-height: 1.05; }
+.ps-sub { font-size: 13px; opacity: 0.86; }
+.ps-tag { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; padding: 5px 10px; border-radius: 14px; background: rgba(255, 255, 255, 0.16); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.ps-tag i { width: 7px; height: 7px; border-radius: 50%; background: #7fd19b; }
+.ps-tag--off i { background: #f3a98f; }
+.ps-order { position: absolute; top: 12px; right: 12px; z-index: 1; font-size: 12px; font-weight: 700; padding: 6px 10px; border-radius: 14px; background: #fff; color: #1f1b17; }
+.ps-foot { padding: 2px 22px 18px; font-size: 12px; color: rgba(255, 255, 255, 0.55); line-height: 1.5; }

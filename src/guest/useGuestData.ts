@@ -4,6 +4,7 @@ import { DEFAULT_HOURS, type BusinessHours } from '../lib/hours';
 import { EMPTY_LINKS, loadOptionLinks } from '../lib/options';
 import { isPreview, onPreviewChange } from '../lib/preview';
 import { DEFAULT_ETA, type EtaSettings } from '../lib/delivery';
+import { STORES, skey, type StoreId } from '../lib/store';
 import type { CategoryLabels, Menu, OptionLinks, ServiceStatus, SetMenu } from '../lib/types';
 
 export interface GuestData {
@@ -26,11 +27,11 @@ export interface GuestData {
 // 관리자 미리보기는 더 자주 새로 불러옵니다 (바꾼 즉시 알림도 받습니다)
 const REFRESH_MS = isPreview ? 15_000 : 60_000;
 
-export function useGuestData(): GuestData {
+export function useGuestData(store: StoreId): GuestData {
   const [menus, setMenus] = useState<Menu[]>([]);
   const [sets, setSets] = useState<SetMenu[]>([]);
   const [labels, setLabels] = useState<CategoryLabels>({});
-  const [service, setService] = useState<ServiceStatus>('open');
+  const [service, setService] = useState<ServiceStatus>(store === 'cafe' ? 'closed' : 'open');
   const [options, setOptions] = useState<OptionLinks>(EMPTY_LINKS);
   const [hours, setHours] = useState<BusinessHours>(DEFAULT_HOURS);
   const [catOrder, setCatOrder] = useState<string[]>([]);
@@ -41,15 +42,15 @@ export function useGuestData(): GuestData {
 
   const reload = useCallback(async () => {
     const [m, s, l, st, op, bh, co, rl, et] = await Promise.all([
-      supabase.from('menus').select('*').order('sort_order', { ascending: true }),
-      supabase.from('set_menus').select('*').order('sort_order', { ascending: true }),
-      supabase.from('site_settings').select('settings').eq('key', 'category_translations').maybeSingle(),
-      supabase.from('service_status').select('status').eq('id', 1).maybeSingle(),
-      loadOptionLinks(),
-      supabase.from('site_settings').select('settings').eq('key', 'business_hours').maybeSingle(),
-      supabase.from('site_settings').select('settings').eq('key', 'category_order').maybeSingle(),
+      supabase.from('menus').select('*').eq('store', store).order('sort_order', { ascending: true }),
+      supabase.from('set_menus').select('*').eq('store', store).order('sort_order', { ascending: true }),
+      supabase.from('site_settings').select('settings').eq('key', skey('category_translations', store)).maybeSingle(),
+      supabase.from('service_status').select('status').eq('id', STORES[store].statusId).maybeSingle(),
+      loadOptionLinks(store),
+      supabase.from('site_settings').select('settings').eq('key', skey('business_hours', store)).maybeSingle(),
+      supabase.from('site_settings').select('settings').eq('key', skey('category_order', store)).maybeSingle(),
       supabase.from('site_settings').select('settings').eq('key', 'room_list').maybeSingle(),
-      supabase.from('site_settings').select('settings').eq('key', 'eta').maybeSingle(),
+      supabase.from('site_settings').select('settings').eq('key', skey('eta', store)).maybeSingle(),
     ]);
     if (et.data?.settings) setEta({ ...DEFAULT_ETA, ...(et.data.settings as Partial<EtaSettings>) });
     setRooms(((rl.data?.settings as { rooms?: string[] } | undefined)?.rooms) ?? []);
@@ -66,7 +67,7 @@ export function useGuestData(): GuestData {
     if (l.data?.settings) setLabels(l.data.settings as CategoryLabels);
     if (st.data?.status) setService(st.data.status as ServiceStatus);
     setLoading(false);
-  }, []);
+  }, [store]);
 
   useEffect(() => {
     void reload();

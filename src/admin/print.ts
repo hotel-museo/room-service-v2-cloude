@@ -1,6 +1,7 @@
 import { DELIVERY_KO } from '../lib/delivery';
+import { STORES, orderStore } from '../lib/store';
 import { won } from '../lib/menu';
-import { escapeHtml, kstTime } from '../lib/format';
+import { escapeHtml, kstTime, orderNo } from '../lib/format';
 import type { Order } from '../lib/types';
 
 
@@ -23,9 +24,9 @@ const row = (l: string, r: string): TicketLine => ({ t: l + ' '.repeat(Math.max(
 function ticketLines(o: Order): TicketLine[] {
   const pay = payTag(o);
   const L: TicketLine[] = [
-    { t: 'PASTA HOUSE 룸서비스', a: 'c' },
+    { t: `${STORES[orderStore(o)].name} 룸서비스`, a: 'c' },
     { t: `${o.room_number ?? ''}호  ${pay}`, a: 'c', s: 2, b: true },
-    { t: `주문 #${String(o.id).padStart(4, '0')}  주문 ${kstTime(o.created_at)}  접수 ${kstTime(o.accepted_at ?? new Date().toISOString())}`, a: 'c' },
+    { t: `주문 ${orderNo(o.id, o.store)}  주문 ${kstTime(o.created_at)}  접수 ${kstTime(o.accepted_at ?? new Date().toISOString())}`, a: 'c' },
     { t: `약속 ${o.estimated_minutes ?? ''}분`, a: 'c', s: 1, b: true },
     { hr: true },
   ];
@@ -72,9 +73,9 @@ hr { border: 0; border-top: 1px dashed #000; margin: 8px 0; }
 .note { background: #000; color: #fff; padding: 6px 8px; font-size: 16px; font-weight: 700; margin: 8px 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .row { display: flex; justify-content: space-between; font-size: 14px; }
 </style></head><body>
-<div class="meta">PASTA HOUSE 룸서비스</div>
+<div class="meta">${STORES[orderStore(o)].name} 룸서비스</div>
 <div class="room">${escapeHtml(o.room_number ?? '')}호&nbsp;&nbsp;${payTag(o)}</div>
-<div class="meta">주문 #${String(o.id).padStart(4, '0')} · 주문 ${kstTime(o.created_at)} · 접수 ${kstTime(o.accepted_at ?? new Date().toISOString())}</div>
+<div class="meta">주문 ${orderNo(o.id, o.store)} · 주문 ${kstTime(o.created_at)} · 접수 ${kstTime(o.accepted_at ?? new Date().toISOString())}</div>
 <div class="meta"><b>약속 ${o.estimated_minutes ?? ''}분</b></div>
 <hr>${items}<hr>
 ${o.allergy_note ? `<div class="note">⚠ 알레르기: ${escapeHtml(o.allergy_note)}</div>` : ''}

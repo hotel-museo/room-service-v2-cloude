@@ -1,11 +1,13 @@
 import type { ChosenOption, Lang, OptionGroup, OptionItem, OptionLinks, SetMenu } from './types';
 import { supabase } from './supabase';
+import { getStore, type StoreId } from './store';
 
 export const EMPTY_LINKS: OptionLinks = { groups: [], byMenu: {}, bySet: {} };
 
-export async function loadOptionLinks(): Promise<OptionLinks> {
+/** 그 가게의 옵션 그룹만 (연결표는 그룹으로 걸러짐) */
+export async function loadOptionLinks(store: StoreId = getStore()): Promise<OptionLinks> {
   const [g, mg, sg] = await Promise.all([
-    supabase.from('option_groups').select('*, option_items(*)').eq('is_active', true).order('sort_order'),
+    supabase.from('option_groups').select('*, option_items(*)').eq('is_active', true).eq('store', store).order('sort_order'),
     supabase.from('menu_option_groups').select('menu_id, group_id, sort_order').order('sort_order'),
     supabase.from('set_option_groups').select('set_menu_id, group_id, sort_order').order('sort_order'),
   ]);
@@ -15,9 +17,10 @@ export async function loadOptionLinks(): Promise<OptionLinks> {
     option_items: [...(x.option_items ?? [])].filter((i) => i.is_available).sort((a, b) => a.sort_order - b.sort_order),
   }));
   const byMenu: Record<number, number[]> = {};
-  for (const r of mg.data as { menu_id: number; group_id: number }[]) (byMenu[r.menu_id] ??= []).push(r.group_id);
+  const mine = new Set(groups.map((x) => x.id));
+  for (const r of mg.data as { menu_id: number; group_id: number }[]) if (mine.has(r.group_id)) (byMenu[r.menu_id] ??= []).push(r.group_id);
   const bySet: Record<number, number[]> = {};
-  for (const r of sg.data as { set_menu_id: number; group_id: number }[]) (bySet[r.set_menu_id] ??= []).push(r.group_id);
+  for (const r of sg.data as { set_menu_id: number; group_id: number }[]) if (mine.has(r.group_id)) (bySet[r.set_menu_id] ??= []).push(r.group_id);
   return { groups, byMenu, bySet };
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { skey } from '../lib/store';
 import { supabase } from '../lib/supabase';
 import { DEFAULT_ETA, type EtaSettings } from '../lib/delivery';
 import { notifyPreview } from '../lib/preview';
@@ -11,7 +12,7 @@ export function EtaSection({ toast }: { toast: (m: string, bad?: boolean) => voi
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    void supabase.from('site_settings').select('settings').eq('key', 'eta').maybeSingle().then(({ data }) => {
+    void supabase.from('site_settings').select('settings').eq('key', skey('eta')).maybeSingle().then(({ data }) => {
       const v = { ...DEFAULT_ETA, ...((data?.settings as Partial<EtaSettings>) ?? {}) };
       setSaved(v);
       setForm(v);

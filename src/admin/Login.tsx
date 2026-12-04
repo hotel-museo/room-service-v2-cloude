@@ -43,7 +43,7 @@ export function Login({ sub = 'ROOM SERVICE ADMIN', title = '관리자 로그인
     <div className="login">
       <form className="login-card" onSubmit={submit}>
         <div className="brand">
-          <div className="brand-name">PASTA HOUSE</div>
+          <div className="brand-name">{new URLSearchParams(location.search).get('store') === 'cafe' ? 'AMERICANO LOUNGE' : 'PASTA HOUSE'}</div>
           <div className="brand-sub">{sub}</div>
         </div>
         <h1>{title}</h1>

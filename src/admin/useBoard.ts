@@ -1,4 +1,5 @@
 import { notifyPreview } from '../lib/preview';
+import { getStore, storeInfo } from '../lib/store';
 import { fetchAll } from '../lib/fetchAll';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { nextKstMidnightIso, todayKstStartIso } from '../lib/menu';
@@ -22,12 +23,12 @@ export function useBoard() {
     const since = todayKstStartIso();
     const [o, m, s, w] = await Promise.all([
       // 오늘 들어온 주문 + 아직 끝나지 않은 예전 주문
-      supabase.from('orders').select('*').or(`created_at.gte."${since}",status.in.(pending,cooking)`).order('created_at', { ascending: true }),
-      supabase.from('menus').select('*').order('sort_order', { ascending: true }),
-      supabase.from('service_status').select('status').eq('id', 1).maybeSingle(),
+      supabase.from('orders').select('*').eq('store', getStore()).or(`created_at.gte."${since}",status.in.(pending,cooking)`).order('created_at', { ascending: true }),
+      supabase.from('menus').select('*').eq('store', getStore()).order('sort_order', { ascending: true }),
+      supabase.from('service_status').select('status').eq('id', storeInfo().statusId).maybeSingle(),
       // WINGS 입력 대기 + 입력했지만 프런트가 아직 확인 안 한 투숙객 후불 주문 (날짜 상관없이)
       // 처리 안 된 건은 몇 달이 지나도 계속 보입니다 (1,000건이 넘어도 끝까지)
-      fetchAll<Order>(() => supabase.from('orders').select('*').eq('payment_method', 'checkout').in('status', ['cooking', 'completed']).is('settled_at', null).order('created_at', { ascending: true }).order('id')),
+      fetchAll<Order>(() => supabase.from('orders').select('*').eq('store', getStore()).eq('payment_method', 'checkout').in('status', ['cooking', 'completed']).is('settled_at', null).order('created_at', { ascending: true }).order('id')),
     ]);
     busy.current = false;
     if (o.error || m.error) {
@@ -80,7 +81,7 @@ export function useBoard() {
 
   const changeService = async (status: ServiceStatus) => {
     setService(status);
-    const { error } = await supabase.from('service_status').update({ status, updated_at: new Date().toISOString() }).eq('id', 1);
+    const { error } = await supabase.from('service_status').update({ status, updated_at: new Date().toISOString() }).eq('id', storeInfo().statusId);
     if (error) alert('영업 상태를 저장하지 못했습니다.\n' + error.message);
     notifyPreview();
     void load();

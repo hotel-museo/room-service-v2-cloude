@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { getStore, storeInfo } from '../lib/store';
 import { kstTime, orderNo } from '../lib/format';
 import { isSoldOut, visibleMenus, won } from '../lib/menu';
 import { supabase } from '../lib/supabase';
@@ -66,7 +67,7 @@ export function Board() {
   const [reason, setReason] = useState('');
   const [query, setQuery] = useState('');
   // 자동 인쇄: 'PASTA HOUSE 주문' 프로그램에서는 기본으로 켜짐 (꺼 두면 그 설정을 기억), 일반 브라우저에서는 기본 꺼짐
-  const [autoPrint, setAutoPrint] = useState(() => (localStorage.getItem('ph-auto-print') ?? (window.phDesktop ? '1' : '0')) === '1');
+  const [autoPrint, setAutoPrint] = useState(() => (localStorage.getItem('ph-auto-print') ?? (window.phDesktop && getStore() === 'pasta' ? '1' : '0')) === '1');
   const [previewOpen, setPreviewOpen] = useState(() => localStorage.getItem('ph-preview-open') === '1');
   const togglePreview = () => {
     const v = !previewOpen;
@@ -95,7 +96,8 @@ export function Board() {
   useEffect(() => () => window.phDesktop?.setPending(0), []);
 
   useEffect(() => {
-    document.title = pending.length ? `(${pending.length}) 새 주문 · PASTA HOUSE` : 'PASTA HOUSE · 관리자 주문판';
+    const nm = storeInfo().name;
+    document.title = pending.length ? `(${pending.length}) 새 주문 · ${nm}` : `${nm} · 관리자 주문판`;
   }, [pending.length]);
 
   const today = b.orders.filter((o) => o.status !== 'rejected' && (o.status as string) !== 'canceled' && new Date(o.created_at).getTime() >= new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }) + 'T00:00:00+09:00').getTime());
@@ -112,7 +114,7 @@ export function Board() {
     <div className={`admin${previewOpen ? ' has-preview' : ''}`}>
       <header className="a-head">
         <div className="brand">
-          <div className="brand-name">PASTA HOUSE</div>
+          <div className="brand-name">{storeInfo().name}</div>
           <div className="brand-sub">ROOM SERVICE ADMIN</div>
         </div>
         <nav className="a-nav" aria-label="관리 메뉴">
@@ -173,7 +175,7 @@ export function Board() {
                   <div className="ocard-top">
                     <div>
                       <div className="room">{o.room_number}<span>호</span></div>
-                      <div className="meta">주문 {orderNo(o.id)} · {kstTime(o.created_at)}</div>
+                      <div className="meta">주문 {orderNo(o.id, o.store)} · {kstTime(o.created_at)}</div>
                     </div>
                     <span className={ageChip(age)}>{age}분 경과</span>
                   </div>
@@ -214,7 +216,7 @@ export function Board() {
                   <div className="ocard-top">
                     <div>
                       <div className="room room--md">{o.room_number}<span>호</span></div>
-                      <div className="meta">주문 {orderNo(o.id)} · 접수 {kstTime(o.accepted_at)}</div>
+                      <div className="meta">주문 {orderNo(o.id, o.store)} · 접수 {kstTime(o.accepted_at)}</div>
                     </div>
                     <div className="remain">
                       <span className={`remain-num tone-${tone}`}>{remain <= 0 ? `${-remain}분 지연` : `${remain}분 남음`}</span>
@@ -249,7 +251,7 @@ export function Board() {
               {finished.map((o) => (
                 <div className="done-row" key={o.id}>
                   <strong>{o.room_number}호</strong>
-                  <span className="meta">{orderNo(o.id)} · {kstTime(o.completed_at || o.rejected_at)}</span>
+                  <span className="meta">{orderNo(o.id, o.store)} · {kstTime(o.completed_at || o.rejected_at)}</span>
                   <span className={o.status === 'rejected' ? 'tag tag--red' : 'tag'}>{o.status === 'rejected' ? '거절' : '완료'}</span>
                 </div>
               ))}
@@ -346,7 +348,7 @@ function WingsPanel({ list, onPost }: { list: Order[]; onPost: (id: number, on: 
               <div>
                 <strong>{o.room_number}호</strong> <span>{o.guest_name || '성함 없음'}</span>
                 {daysOld(o.created_at) >= OLD_DAYS && <span className="tag tag--red">{daysOld(o.created_at)}일 지남</span>}
-                <div className="meta">{orderNo(o.id)} · {md(o.created_at)}</div>
+                <div className="meta">{orderNo(o.id, o.store)} · {md(o.created_at)}</div>
               </div>
               <b>{won(o.total_amount ?? 0)}원</b>
               <button type="button" className="btn-green btn-sm" onClick={() => void onPost(o.id, true)}>입력 완료</button>
@@ -360,7 +362,7 @@ function WingsPanel({ list, onPost }: { list: Order[]; onPost: (id: number, on: 
           <ul className="wings-list">
             {posted.map((o) => (
               <li key={o.id}>
-                <div><strong>{o.room_number}호</strong> <span className="meta">{orderNo(o.id)}</span></div>
+                <div><strong>{o.room_number}호</strong> <span className="meta">{orderNo(o.id, o.store)}</span></div>
                 <b>{won(o.total_amount ?? 0)}원</b>
                 <button type="button" className="link" onClick={() => void onPost(o.id, false)}>입력 취소</button>
               </li>
@@ -372,16 +374,16 @@ function WingsPanel({ list, onPost }: { list: Order[]; onPost: (id: number, on: 
   );
 }
 
-/** 보테가 관리자 설정: 비밀번호 → 보테가 직원 명단(보고용 이미지 담당자) · 비밀번호 변경 */
+/** 가게 관리자 설정: 비밀번호 → 직원 명단(보고용 이미지 담당자) · 영업시간 · 비밀번호 변경 (카페 계정이면 카페 것) */
 function BottegaSettings() {
-  const staff = useStaff('bottega');
+  const staff = useStaff(storeInfo().team);
   const toast = useToast();
   const [data, setData] = useState<Awaited<ReturnType<typeof loadMenuAdminData>> | null>(null);
   const reload = async () => { try { setData(await loadMenuAdminData()); } catch (e) { toast.show('영업시간을 불러오지 못했습니다: ' + (e as Error).message, true); } };
   useEffect(() => { void reload(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <main className="fd">
-      <AdminSettings team="bottega" usedFor="보고용 이미지" staff={staff} toast={toast.show}>
+      <AdminSettings team={storeInfo().team} usedFor="보고용 이미지" staff={staff} toast={toast.show}>
         <section className="fd-hours">
           <h2 className="fd-h2">영업시간 관리</h2>
           {data ? (
@@ -391,7 +393,7 @@ function BottegaSettings() {
           )}
         </section>
         <EtaSection toast={toast.show} />
-        <RoomsSection toast={toast.show} />
+        {getStore() === 'pasta' && <RoomsSection toast={toast.show} />}
       </AdminSettings>
       {toast.node}
     </main>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { STORES, orderStore } from '../lib/store';
 import { kstDateTime, orderNo, shortItems } from '../lib/format';
 import { won } from '../lib/menu';
 import { supabase } from '../lib/supabase';
@@ -135,7 +136,7 @@ export function FrontApp() {
       {g.list.map((o) => (
         <li key={o.id}>
           <div className="fd-ol">
-            <span className="meta">{orderNo(o.id)} · {kstDateTime(o.created_at)}</span>
+            <span className="meta"><b className={`store-tag store-tag--${orderStore(o)}`}>{STORES[orderStore(o)].name}</b> {orderNo(o.id, o.store)} · {kstDateTime(o.created_at)}</span>
             {showStatus && <span className={`chip${o.status === 'cooking' ? ' chip--amber' : ''}`}>{o.status === 'cooking' ? '조리 중' : '배달 완료'}</span>}
           </div>
           <div className="fd-items">{shortItems(o)}</div>
@@ -171,7 +172,7 @@ export function FrontApp() {
           <>
             <div className="fd-sum">
               <div><span>확인할 금액</span><strong>{won(sum(toConfirm))}원</strong></div>
-              <p className="meta">보테가에서 <b>WINGS 입력 완료</b>한 투숙객 후불 주문입니다. WINGS에서 객실 결제로 잘 들어갔는지 확인하고 <b>객실 반영 확인</b>을 눌러 주십시오. 확인한 객실은 <b>퇴실 결제 대기</b>로 넘어갑니다.</p>
+              <p className="meta">보테가(PASTA HOUSE)·아메리카노 라운지에서 <b>WINGS 입력 완료</b>한 투숙객 후불 주문입니다. WINGS에서 객실 결제로 잘 들어갔는지 확인하고 <b>객실 반영 확인</b>을 눌러 주십시오. 확인한 객실은 <b>퇴실 결제 대기</b>로 넘어갑니다.</p>
             </div>
             {confirmGroups.length === 0 ? (
               <div className="empty-col">{q ? '검색한 객실이 없습니다' : '확인할 주문이 없습니다'}</div>

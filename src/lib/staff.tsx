@@ -5,9 +5,10 @@ import { supabase } from './supabase';
  * 직원 명단 (직급 + 이름). DB front_staff 표에 팀별로 저장합니다.
  * - front: 호텔 프런트 — 객실 반영 확인·퇴실 결제 완료 담당자
  * - bottega: 보테가 — 보고용 이미지 담당자
+ * - cafe: 아메리카노 라운지 — 보고용 이미지 담당자
  * '관리자 설정'은 팀별 비밀번호로 잠겨 있습니다.
  */
-export type StaffTeam = 'front' | 'bottega';
+export type StaffTeam = 'front' | 'bottega' | 'cafe';
 export interface FrontStaff {
   id: number;
   name: string;

@@ -1,4 +1,5 @@
 import { checkoutPayLabel } from '../../lib/types';
+import { getStore, skey, storeInfo } from '../../lib/store';
 import { kstDateTime, orderNo } from '../../lib/format';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { won } from '../../lib/menu';
@@ -30,7 +31,7 @@ export function SalesPage() {
   const [report, setReport] = useState<{ blob: Blob; url: string; name: string } | null>(null);
   const [making, setMaking] = useState(false);
   // 보고용 이미지 담당자 (보테가 직원 명단에서 고름, 지난번 담당자 기억)
-  const bottegaStaff = useStaff('bottega');
+  const bottegaStaff = useStaff(storeInfo().team);
   const [picking, setPicking] = useState(false);
   const [reporter, setReporter] = useState(() => { try { return localStorage.getItem(REPORTER_KEY) ?? ''; } catch { return ''; } });
   const [sort, setSort] = useState<Sort>('revenue');
@@ -46,11 +47,11 @@ export function SalesPage() {
     const days = Math.round((kstDayStart(addDays(range.to, 1)).getTime() - kstDayStart(range.from).getTime()) / 864e5);
     const pFrom = kstDayStart(addDays(range.from, -days)).toISOString();
     const [o, m, s, l, p] = await Promise.all([
-      fetchAll<Order>(() => supabase.from('orders').select('*').gte('created_at', from).lt('created_at', to).order('created_at', { ascending: false }).order('id', { ascending: false })),
-      supabase.from('menus').select('*'),
-      supabase.from('set_menus').select('*'),
-      supabase.from('site_settings').select('settings').eq('key', 'category_translations').maybeSingle(),
-      fetchAll<{ total_amount: number | null }>(() => supabase.from('orders').select('total_amount').eq('status', 'completed').gte('created_at', pFrom).lt('created_at', from).order('id')),
+      fetchAll<Order>(() => supabase.from('orders').select('*').eq('store', getStore()).gte('created_at', from).lt('created_at', to).order('created_at', { ascending: false }).order('id', { ascending: false })),
+      supabase.from('menus').select('*').eq('store', getStore()),
+      supabase.from('set_menus').select('*').eq('store', getStore()),
+      supabase.from('site_settings').select('settings').eq('key', skey('category_translations')).maybeSingle(),
+      fetchAll<{ total_amount: number | null }>(() => supabase.from('orders').select('total_amount').eq('store', getStore()).eq('status', 'completed').gte('created_at', pFrom).lt('created_at', from).order('id')),
     ]);
     setPrev(p.error ? null : { revenue: (p.data ?? []).reduce((a, r) => a + ((r as { total_amount: number | null }).total_amount ?? 0), 0), count: (p.data ?? []).length });
     if (o.error) toast.show('불러오지 못했습니다: ' + o.error.message, true);
@@ -101,8 +102,8 @@ export function SalesPage() {
     setCheck(null);
     const cols = 'id, room_number, guest_name, created_at, status';
     const [a, w] = await Promise.all([
-      fetchAll<Pending>(() => supabase.from('orders').select(cols).in('status', ['pending', 'cooking']).order('created_at').order('id')),
-      fetchAll<Pending>(() => supabase.from('orders').select(cols).eq('payment_method', 'checkout').in('status', ['cooking', 'completed']).is('wings_posted_at', null).order('created_at').order('id')),
+      fetchAll<Pending>(() => supabase.from('orders').select(cols).eq('store', getStore()).in('status', ['pending', 'cooking']).order('created_at').order('id')),
+      fetchAll<Pending>(() => supabase.from('orders').select(cols).eq('store', getStore()).eq('payment_method', 'checkout').in('status', ['cooking', 'completed']).is('wings_posted_at', null).order('created_at').order('id')),
     ]);
     setCheck({ open: a.data, wings: w.data });
   };
@@ -287,7 +288,7 @@ export function SalesPage() {
           <h2>투숙객 후불 진행 현황</h2>
           <label className="check-inline"><input type="checkbox" checked={onlyUnsettled} onChange={(e) => setOnlyUnsettled(e.target.checked)} /> 퇴실 결제 끝난 건 숨기기</label>
         </div>
-        <p className="meta">보테가 WINGS 입력 → 프런트 객실 반영 확인 → 프런트 퇴실 결제 완료 순서로 진행됩니다. WINGS 입력은 주문판 오른쪽 'WINGS 입력 대기'에서 합니다.</p>
+        <p className="meta">{storeInfo().short} WINGS 입력 → 프런트 객실 반영 확인 → 프런트 퇴실 결제 완료 순서로 진행됩니다. WINGS 입력은 주문판 오른쪽 'WINGS 입력 대기'에서 합니다.</p>
         {roomGroups.length === 0 ? (
           <p className="meta pad">{onlyUnsettled ? '진행 중인 투숙객 후불 주문이 없습니다' : '이 기간에 투숙객 후불 주문이 없습니다'}</p>
         ) : (
@@ -301,7 +302,7 @@ export function SalesPage() {
                     <tr key={g.k} className={g.stage === 3 ? 'is-dim' : ''}>
                       <td className="strong">{g.room}호</td>
                       <td>{g.guest || '–'}</td>
-                      <td><div className="meta">{g.list.map((x) => `${orderNo(x.id)} ${kstDateTime(x.created_at)}`).join(' · ')}</div></td>
+                      <td><div className="meta">{g.list.map((x) => `${orderNo(x.id, x.store)} ${kstDateTime(x.created_at)}`).join(' · ')}</div></td>
                       <td className="num strong">{won(g.total)}원</td>
                       <td>{[<span key={0} className="tag tag--red">WINGS 입력 전</span>, <span key={1} className="tag tag--amber">프런트 확인 전</span>, <span key={2} className="tag tag--amber">퇴실 결제 대기</span>, <span key={3} className="tag">결제 완료</span>][g.stage]}</td>
                       <td className="meta">{g.stage === 3 && o.checkout_pay_method ? <b className="dim">{checkoutPayLabel(o.checkout_pay_method)} · </b> : null}{g.stage === 3 ? o.checkout_staff : g.stage === 2 ? o.settle_staff : ''}{(g.stage === 3 ? o.checkout_note : o.settle_note) ? ` · ${g.stage === 3 ? o.checkout_note : o.settle_note}` : ''}</td>

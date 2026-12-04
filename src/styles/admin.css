@@ -497,3 +497,19 @@ td.bar-col { display: flex; align-items: center; gap: 8px; }
 .close-warn strong { font-size: 14px; }
 .close-warn-btns { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
 .close-warn-btns .btn-outline { display: inline-flex; align-items: center; text-decoration: none; height: 34px; }
+
+/* 가게 표시 (프런트 화면: PASTA HOUSE / AMERICANO LOUNGE) */
+.store-tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; padding: 1px 6px; border-radius: 4px; margin-right: 4px; color: #fff; }
+.store-tag--pasta { background: #b54a25; }
+.store-tag--cafe { background: #1e3b30; }
+
+/* 옵션 관리 */
+.opt-mode { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 14px; cursor: pointer; }
+.opt-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.opt-row .inp { flex: 1; min-width: 0; }
+.opt-row .inp--price { flex: 0 0 80px; text-align: right; }
+.opt-plus { color: #888; }
+.inp--xs { width: 56px; display: inline-block; text-align: center; margin: 0 4px; }
+.opt-menus { margin: 6px 0 10px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.opt-menus > .meta { width: 100%; font-weight: 700; }
+.opt-menu { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }

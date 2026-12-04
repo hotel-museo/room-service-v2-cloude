@@ -5,6 +5,10 @@ import '../styles/admin.css';
 import { supabase } from '../lib/supabase';
 import { Board } from './Board';
 import { Login } from './Login';
+import { setStore, storeInfo } from '../lib/store';
+
+// 주소에 ?store=cafe 가 있으면 카페 화면으로 시작 (로그인 화면 이름도)
+setStore(new URLSearchParams(location.search).get('store') === 'cafe' ? 'cafe' : 'pasta');
 
 /** 로그인은 됐지만 직원 명단(staff_roles)에 없는 계정 */
 function NoAccess() {
@@ -33,12 +37,14 @@ function AdminApp() {
     if (!session) { setRole(null); return; }
     void supabase.rpc('my_role').then(({ data }) => {
       const r = (data as string) ?? 'none';
-      if (r === 'front') location.replace('../front/');
-      else setRole(r);
+      if (r === 'front') { location.replace('../front/'); return; }
+      // 카페 계정은 항상 카페 화면, 관리자 계정은 주소(?store=cafe)대로
+      if (r === 'cafe') setStore('cafe');
+      setRole(r);
     });
   }, [session]);
 
-  if (session === undefined || (session && role === null)) return <div className="boot">PASTA HOUSE</div>;
+  if (session === undefined || (session && role === null)) return <div className="boot">{storeInfo().name}</div>;
   if (session && role === 'none') return <NoAccess />;
   return session ? <Board /> : <Login />;
 }

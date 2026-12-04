@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Lang } from '../lib/types';
+import { getStore } from '../lib/store';
 
 /**
  * 관리자 화면 오른쪽에 띄우는 '손님 화면 미리보기'.
@@ -14,7 +15,8 @@ export function GuestPreview({ onClose }: { onClose: () => void }) {
   const [view, setView] = useState('menu');
   const [n, setN] = useState(0); // 바꾸면 iframe을 처음부터 다시 불러옵니다
 
-  const src = `../?preview=1&lang=${lang}${view === 'menu' ? '&view=menu' : ''}`;
+  // 메뉴 보기는 지금 관리하는 가게 메뉴로 바로 (카페 계정이면 카페)
+  const src = `../?preview=1&lang=${lang}${view === 'menu' ? `&store=${getStore()}` : ''}`;
 
   return (
     <aside className="gpv" aria-label="손님 화면 미리보기">

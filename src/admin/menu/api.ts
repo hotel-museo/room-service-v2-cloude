@@ -1,14 +1,15 @@
 import type { BusinessHours } from '../../lib/hours';
+import { getStore, skey } from '../../lib/store';
 import { supabase } from '../../lib/supabase';
 import type { CategoryLabels, Menu, SetMenu } from '../../lib/types';
 
 export async function loadMenuAdminData() {
   const [m, s, l, h, co] = await Promise.all([
-    supabase.from('menus').select('*').order('sort_order', { ascending: true }),
-    supabase.from('set_menus').select('*').order('sort_order', { ascending: true }),
-    supabase.from('site_settings').select('settings').eq('key', 'category_translations').maybeSingle(),
-    supabase.from('site_settings').select('settings').eq('key', 'business_hours').maybeSingle(),
-    supabase.from('site_settings').select('settings').eq('key', 'category_order').maybeSingle(),
+    supabase.from('menus').select('*').eq('store', getStore()).order('sort_order', { ascending: true }),
+    supabase.from('set_menus').select('*').eq('store', getStore()).order('sort_order', { ascending: true }),
+    supabase.from('site_settings').select('settings').eq('key', skey('category_translations')).maybeSingle(),
+    supabase.from('site_settings').select('settings').eq('key', skey('business_hours')).maybeSingle(),
+    supabase.from('site_settings').select('settings').eq('key', skey('category_order')).maybeSingle(),
   ]);
   if (m.error) throw m.error;
   if (s.error) throw s.error;
@@ -27,13 +28,14 @@ function check<T extends { error: { message: string } | null }>(r: T): T {
 }
 
 export const saveMenu = async (id: number, patch: Partial<Menu>) => check(await supabase.from('menus').update(patch).eq('id', id));
-export const createMenu = async (row: Partial<Menu>) => check(await supabase.from('menus').insert(row).select('*').single());
+export const createMenu = async (row: Partial<Menu>) => check(await supabase.from('menus').insert({ ...row, store: getStore() }).select('*').single());
 export const deleteMenu = async (id: number) => check(await supabase.from('menus').delete().eq('id', id));
 export const saveSet = async (id: number, patch: Partial<SetMenu>) => check(await supabase.from('set_menus').update(patch).eq('id', id));
-export const createSet = async (row: Partial<SetMenu>) => check(await supabase.from('set_menus').insert(row).select('*').single());
+export const createSet = async (row: Partial<SetMenu>) => check(await supabase.from('set_menus').insert({ ...row, store: getStore() }).select('*').single());
 export const deleteSet = async (id: number) => check(await supabase.from('set_menus').delete().eq('id', id));
+/** 가게별 설정은 자동으로 그 가게 키로 저장 (카페: 키_cafe). 객실 목록 등 공용 키는 그대로 */
 export const saveSetting = async (key: string, settings: unknown) =>
-  check(await supabase.from('site_settings').upsert({ key, settings, updated_at: new Date().toISOString() }));
+  check(await supabase.from('site_settings').upsert({ key: skey(key), settings, updated_at: new Date().toISOString() }));
 
 /** 여러 메뉴의 순서를 한 번에 저장 */
 export async function saveOrder(items: { id: number; sort_order: number }[], table: 'menus' | 'set_menus' = 'menus') {
@@ -52,7 +54,7 @@ export async function uploadImage(file: File, folder: 'menus' | 'sets'): Promise
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   const blob: Blob = await new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('이미지 변환 실패'))), 'image/jpeg', 0.85));
-  const path = `pasta-house/${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const path = `${getStore() === 'cafe' ? 'americano-lounge' : 'pasta-house'}/${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
   check(await supabase.storage.from('menu-images').upload(path, blob, { contentType: 'image/jpeg', upsert: false }));
   return supabase.storage.from('menu-images').getPublicUrl(path).data.publicUrl;
 }

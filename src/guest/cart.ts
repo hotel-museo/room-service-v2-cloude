@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { nameOf } from '../lib/menu';
 import { optName, optionsPrice, setExtras, toChosen } from '../lib/options';
+import type { StoreId } from '../lib/store';
 import type { Lang, Menu, OptionLinks, OrderItem, SetMenu } from '../lib/types';
 
 export interface CartLine {
@@ -14,10 +15,12 @@ export interface CartLine {
   choices?: { category: string; ids: number[] }[];
 }
 
-const STORAGE_KEY = 'ph-cart-v2';
+// 장바구니는 가게마다 따로 (파스타는 예전 키 그대로)
+const cartKey = (s: StoreId) => (s === 'pasta' ? 'ph-cart-v2' : `ph-cart-v2-${s}`);
 const sameOpts = (a: number[] = [], b: number[] = []) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
 
-export function useCart() {
+export function useCart(store: StoreId) {
+  const STORAGE_KEY = cartKey(store);
   const [lines, setLines] = useState<CartLine[]>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);

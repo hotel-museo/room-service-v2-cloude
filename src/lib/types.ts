@@ -1,3 +1,5 @@
+import type { StoreId } from './store';
+
 export type Lang = 'ko' | 'en' | 'ja' | 'zh';
 
 export interface Menu {
@@ -17,6 +19,8 @@ export interface Menu {
   is_available: boolean | null;
   is_hidden: boolean;
   sold_out_until: string | null;
+  /** 가게 (lib/store.ts) */
+  store?: StoreId;
 }
 
 export interface SetComponentConfig {
@@ -54,6 +58,7 @@ export interface OptionGroup {
   max_select: number;
   sort_order: number;
   is_active: boolean;
+  store?: StoreId;
   option_items: OptionItem[];
 }
 
@@ -90,6 +95,7 @@ export interface SetMenu {
   is_active: boolean;
   is_hidden: boolean | null;
   config: { version?: number; components?: SetComponentConfig[] } | null;
+  store?: StoreId;
 }
 
 export type CategoryLabels = Record<string, Partial<Record<Lang, string>>>;
@@ -162,6 +168,8 @@ export interface Order {
   /** 배달 방법 (lib/delivery.ts) */
   delivery_pref?: 'knock' | 'door' | null;
   order_token: string | null;
+  /** 가게 — 없으면 PASTA HOUSE (lib/store.ts) */
+  store?: StoreId | null;
 }
 
 /** 투숙객 후불의 퇴실 결제 방법 */

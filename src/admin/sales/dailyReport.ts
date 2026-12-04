@@ -1,4 +1,5 @@
 import { won } from '../../lib/menu';
+import { storeInfo } from '../../lib/store';
 import { kstTime, shortItems } from '../../lib/format';
 import type { Order } from '../../lib/types';
 import { checkoutPayLabel } from '../../lib/types';
@@ -62,7 +63,7 @@ export async function renderDailyReport(ymd: string, orders: Order[], rejected: 
   ctx.fillRect(0, 0, W, 200);
   ctx.fillStyle = 'rgba(255,255,255,0.7)';
   ctx.font = `700 22px ${FONT}`;
-  ctx.fillText('HOTEL MUSEO · PASTA HOUSE', PAD, 76);
+  ctx.fillText(`HOTEL MUSEO · ${storeInfo().name}`, PAD, 76);
   ctx.fillStyle = '#ffffff';
   ctx.font = `900 46px ${FONT}`;
   ctx.fillText('룸서비스 일일 보고', PAD, 140);

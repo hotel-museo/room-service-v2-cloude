@@ -1,9 +1,11 @@
 import type { CartLine } from './cart';
 import type { DeliveryPref } from '../lib/delivery';
 import { supabase } from '../lib/supabase';
+import type { StoreId } from '../lib/store';
 import type { OrderItem, OrderStatus, PaymentMethod } from '../lib/types';
 
 export interface PlaceOrderInput {
+  store: StoreId;
   room: string;
   guestName: string;
   phone: string;
@@ -42,6 +44,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceResult> {
   const token = makeToken();
   const total = input.items.reduce((a, i) => a + i.price * i.quantity, 0);
   const { error } = await supabase.from('orders').insert({
+    store: input.store,
     room_number: input.room.trim(),
     guest_name: input.payment === 'checkout' ? input.guestName.trim() : '',
     phone: input.phone.trim(),
@@ -93,11 +96,12 @@ export async function fetchOrderStatus(token: string): Promise<OrderStatusRow | 
   return row;
 }
 
-const TRACK_KEY = 'ph-tracked-order-v1';
+// 가게마다 따로 기억합니다 (파스타는 예전 키 그대로)
+const trackKey = (s: StoreId) => (s === 'pasta' ? 'ph-tracked-order-v1' : `ph-tracked-order-v1-${s}`);
 
-export function loadTracked(): TrackedOrder | null {
+export function loadTracked(store: StoreId): TrackedOrder | null {
   try {
-    const raw = localStorage.getItem(TRACK_KEY);
+    const raw = localStorage.getItem(trackKey(store));
     if (!raw) return null;
     const t = JSON.parse(raw) as TrackedOrder;
     // 하루가 지난 주문은 추적하지 않습니다
@@ -108,10 +112,10 @@ export function loadTracked(): TrackedOrder | null {
   }
 }
 
-export function saveTracked(t: TrackedOrder | null) {
+export function saveTracked(store: StoreId, t: TrackedOrder | null) {
   try {
-    if (t) localStorage.setItem(TRACK_KEY, JSON.stringify(t));
-    else localStorage.removeItem(TRACK_KEY);
+    if (t) localStorage.setItem(trackKey(store), JSON.stringify(t));
+    else localStorage.removeItem(trackKey(store));
   } catch {
     /* 무시 */
   }

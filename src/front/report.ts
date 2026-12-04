@@ -1,4 +1,5 @@
 import { CHECKOUT_PAY, checkoutPayLabel } from '../lib/types';
+import { STORES, orderStore } from '../lib/store';
 import { escapeHtml, kstDateTime, orderNo } from '../lib/format';
 import { won } from '../lib/menu';
 import type { Order } from '../lib/types';
@@ -20,7 +21,7 @@ export function printPaidReport(day: string, groups: Group[]): boolean {
     .map((g) => {
       const o0 = g.list[0];
       const orders = g.list
-        .map((o) => `<div class="o"><span>${orderNo(o.id)} · ${kstDateTime(o.created_at)}</span><span>${escapeHtml(itemSummary(o))}</span><span class="r">${won(o.total_amount ?? 0)}</span></div>
+        .map((o) => `<div class="o"><span>${STORES[orderStore(o)].name} ${orderNo(o.id, o.store)} · ${kstDateTime(o.created_at)}</span><span>${escapeHtml(itemSummary(o))}</span><span class="r">${won(o.total_amount ?? 0)}</span></div>
           <div class="cs">${o.checkout_consent_at ? `✓ 고객 후불 동의 ${kstDateTime(o.checkout_consent_at)}` : '후불 동의 기록 없음'}</div>`)
         .join('');
       const notes = [...new Set(g.list.flatMap((o) => [o.settle_note, o.checkout_note]).filter(Boolean))].join(' / ');
@@ -68,7 +69,7 @@ tfoot td { font-weight: 700; border-top: 2px solid #123828; border-bottom: 0; }
 </style></head><body>
 <div class="head">
   <div><h1>룸서비스 투숙객 후불 결제 보고</h1><div class="sub">${escapeHtml(day)} 퇴실 결제 완료 내역${staff ? ` · 결제 담당 ${escapeHtml(staff)}` : ''}</div></div>
-  <div class="brand">HOTEL MUSEO<br>PASTA HOUSE</div>
+  <div class="brand">HOTEL MUSEO<br>ROOM SERVICE</div>
 </div>
 <div class="sum">
   <div><span>객실</span><strong>${groups.length}실</strong></div>

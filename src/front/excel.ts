@@ -1,4 +1,6 @@
 import type { Order } from '../lib/types';
+import { STORES, orderStore } from '../lib/store';
+import { orderNo } from '../lib/format';
 import { CHECKOUT_PAY, checkoutPayLabel } from '../lib/types';
 import { itemSummary } from '../admin/sales/aggregate';
 
@@ -17,7 +19,7 @@ const LIGHT = 'FFF2F4F3';
 export async function downloadPaidXlsx(day: string, orders: Order[]) {
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'HOTEL MUSEO · PASTA HOUSE';
+  wb.creator = 'HOTEL MUSEO · ROOM SERVICE';
   const ws = wb.addWorksheet('후불 결제 보고', {
     pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } },
     views: [{ state: 'frozen', ySplit: 6 }],
@@ -27,7 +29,7 @@ export async function downloadPaidXlsx(day: string, orders: Order[]) {
     { header: '퇴실 결제 시각', key: 'paid', width: 15 },
     { header: '객실', key: 'room', width: 8 },
     { header: '투숙객', key: 'guest', width: 11 },
-    { header: '주문번호', key: 'no', width: 10 },
+    { header: '가게 · 주문번호', key: 'no', width: 24 },
     { header: '주문 시각', key: 'at', width: 14 },
     { header: '메뉴', key: 'menu', width: 42 },
     { header: '금액(원)', key: 'amt', width: 12 },
@@ -51,7 +53,7 @@ export async function downloadPaidXlsx(day: string, orders: Order[]) {
   ws.getCell('A1').font = { size: 16, bold: true, color: { argb: GREEN } };
   ws.getRow(1).height = 28;
   ws.mergeCells(`A2:${last}2`);
-  ws.getCell('A2').value = `${day} 퇴실 결제 완료 내역 · HOTEL MUSEO / PASTA HOUSE · 출력 ${dt(new Date().toISOString())}`;
+  ws.getCell('A2').value = `${day} 퇴실 결제 완료 내역 · HOTEL MUSEO 룸서비스 (PASTA HOUSE · AMERICANO LOUNGE) · 출력 ${dt(new Date().toISOString())}`;
   ws.getCell('A2').font = { size: 10, color: { argb: 'FF666666' } };
 
   // 4행: 요약
@@ -87,7 +89,7 @@ export async function downloadPaidXlsx(day: string, orders: Order[]) {
       paid: dt(o.checkout_paid_at),
       room: o.room_number ? `${o.room_number}호` : '',
       guest: o.guest_name ?? '',
-      no: `#${String(o.id).padStart(4, '0')}`,
+      no: `${STORES[orderStore(o)].name} ${orderNo(o.id, o.store)}`,
       at: dt(o.created_at),
       menu: itemSummary(o),
       amt: o.total_amount ?? 0,

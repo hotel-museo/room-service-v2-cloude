@@ -1,6 +1,14 @@
 import type { Lang } from '../lib/types';
 
 const ko = {
+  pick_eb: 'ROOM SERVICE',
+  pick_title: '어느 곳에서 주문하시겠습니까?',
+  pick_foot: '가게마다 따로 주문하고 따로 배달됩니다.',
+  store_pasta_sub: '파스타 · 피자 · 샐러드 — by BOTTEGA',
+  store_cafe_sub: '커피 · 티 · 디저트',
+  pick_open: '주문 가능',
+  pick_closed: '지금은 주문 불가',
+  disposableNoteCafe: '음료는 일회용 컵에 담아 배달해드립니다',
   hoursLabel: '주문 가능 시간',
   disposableNote: '룸서비스는 일회용 용기에 담아 배달해드립니다',
   etaNow: '지금 주문하면 약 {min}~{max}분 후 도착합니다',
@@ -127,6 +135,14 @@ const ko = {
 type Dict = typeof ko;
 
 const en: Dict = {
+  pick_eb: 'ROOM SERVICE',
+  pick_title: 'Where would you like to order from?',
+  pick_foot: 'Each venue takes and delivers its orders separately.',
+  store_pasta_sub: 'Pasta · Pizza · Salad — by BOTTEGA',
+  store_cafe_sub: 'Coffee · Tea · Desserts',
+  pick_open: 'Open now',
+  pick_closed: 'Not taking orders now',
+  disposableNoteCafe: 'Drinks are delivered in disposable cups',
   hoursLabel: 'Ordering hours',
   disposableNote: 'In-room dining is delivered in disposable containers.',
   etaNow: 'Order now and it will arrive in about {min}–{max} minutes.',
@@ -251,6 +267,14 @@ const en: Dict = {
 };
 
 const ja: Dict = {
+  pick_eb: 'ROOM SERVICE',
+  pick_title: 'どちらからご注文なさいますか？',
+  pick_foot: '店舗ごとに別々にご注文・お届けします。',
+  store_pasta_sub: 'パスタ · ピザ · サラダ — by BOTTEGA',
+  store_cafe_sub: 'コーヒー · ティー · デザート',
+  pick_open: 'ご注文受付中',
+  pick_closed: 'ただいま受付時間外',
+  disposableNoteCafe: 'お飲み物は使い捨てカップでお届けします',
   hoursLabel: 'ご注文受付時間',
   disposableNote: 'ルームサービスは使い捨て容器でお届けします。',
   etaNow: '今ご注文いただくと、約{min}〜{max}分でお届けします。',
@@ -375,6 +399,14 @@ const ja: Dict = {
 };
 
 const zh: Dict = {
+  pick_eb: 'ROOM SERVICE',
+  pick_title: '请选择点餐的店铺',
+  pick_foot: '各店铺分别下单、分别送达。',
+  store_pasta_sub: '意面 · 披萨 · 沙拉 — by BOTTEGA',
+  store_cafe_sub: '咖啡 · 茶 · 甜点',
+  pick_open: '可点餐',
+  pick_closed: '暂不接单',
+  disposableNoteCafe: '饮品以一次性杯子送达',
   hoursLabel: '点餐时间',
   disposableNote: '客房送餐使用一次性餐盒配送。',
   etaNow: '现在下单，约{min}~{max}分钟送达。',

@@ -1,12 +1,13 @@
 import type { Order } from './types';
+import { STORES, type StoreId } from './store';
 
 /**
  * 여러 화면에서 같이 쓰는 표시 형식 (전부 한국 시간 기준).
  */
 const KST = 'Asia/Seoul';
 
-/** 주문번호 #0042 */
-export const orderNo = (n: number) => '#' + String(n).padStart(4, '0');
+/** 주문번호 #0042 (카페는 #C-0042) */
+export const orderNo = (n: number, store?: StoreId | null) => '#' + STORES[store === 'cafe' ? 'cafe' : 'pasta'].prefix + String(n).padStart(4, '0');
 
 /** 11. 24. 14:05 (없으면 빈 칸) */
 export const kstDateTime = (iso?: string | null) =>
