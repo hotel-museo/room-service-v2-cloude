@@ -160,7 +160,7 @@ export function MenuPage({ skipIntro, lang, t, menus, sets, labels, service, hou
 
   const serviceOk = service === 'open' || service === 'busy';
   const canOrder = serviceOk && hoursNow.open;
-  const statusText = !serviceOk ? t(`status_${service}` as StringKey) : !hoursNow.open ? t('closedNow') : t(`status_${service}` as StringKey);
+  const statusText = !serviceOk ? t(`status_${service}` as StringKey) : !hoursNow.open ? t(hoursNow.inBreak ? 'breakNow' : 'closedNow') : t(`status_${service}` as StringKey);
   const byId = new Map(menus.map((m) => [m.id, m]));
   /** 구성 중 하나라도 '모든 후보가 마감'이면 세트도 마감 */
   const setCutAt = (s: SetMenu): string | null => {
@@ -216,7 +216,7 @@ export function MenuPage({ skipIntro, lang, t, menus, sets, labels, service, hou
 
       {!canOrder && (
         <div className="notice">
-          {serviceOk && hoursNow.nextOpen ? t('nextOpen', { time: hoursNow.nextOpen }) : t('closedNotice')}
+          {serviceOk && hoursNow.nextOpen ? t(hoursNow.inBreak ? 'breakNext' : 'nextOpen', { time: hoursNow.nextOpen }) : t('closedNotice')}
         </div>
       )}
       {canOrder && hoursNow.warn && hoursNow.minutesToClose !== null && (
