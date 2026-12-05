@@ -20,12 +20,17 @@ const COLS = 42; // 80mm 기본 글꼴 한 줄 칸 수 (한글은 2칸)
 const cols = (s: string) => [...s].reduce((n, ch) => n + (/[\u1100-\u11ff\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(ch) ? 2 : 1), 0);
 const row = (l: string, r: string): TicketLine => ({ t: l + ' '.repeat(Math.max(1, COLS - cols(l) - cols(r))) + r });
 
-function ticketLines(o: Order): TicketLine[] {
+const orderNo = (o: Order) => `#${String(o.id).padStart(4, '0')}`;
+const payLabel = (o: Order) => (o.payment_method === 'checkout' ? '객실 합산 (퇴실 시 결제)' : '카드 결제');
+
+/** 매장용 (주방): 메뉴·수량·요청사항 크게 */
+function storeLines(o: Order): TicketLine[] {
   const pay = payTag(o);
   const L: TicketLine[] = [
+    { t: '[ 매장용 ]', a: 'c', b: true },
     { t: 'PASTA HOUSE 룸서비스', a: 'c' },
     { t: `${o.room_number ?? ''}호  ${pay}`, a: 'c', s: 2, b: true },
-    { t: `주문 #${String(o.id).padStart(4, '0')}  주문 ${kstTime(o.created_at)}  접수 ${kstTime(o.accepted_at ?? new Date().toISOString())}`, a: 'c' },
+    { t: `주문 ${orderNo(o)}  주문 ${kstTime(o.created_at)}  접수 ${kstTime(o.accepted_at ?? new Date().toISOString())}`, a: 'c' },
     { t: `약속 ${o.estimated_minutes ?? ''}분`, a: 'c', s: 1, b: true },
     { hr: true },
   ];
@@ -43,38 +48,65 @@ function ticketLines(o: Order): TicketLine[] {
   return L;
 }
 
-export async function printTicket(o: Order): Promise<void> {
-  // 프로그램에서 프린터를 골라 뒀으면 글자 방식으로 바로 출력
-  const direct = window.phDesktop?.printLines;
-  if (direct) {
-    const r = await direct(ticketLines(o)).catch(() => ({ ok: false, reason: 'error' }));
-    if (r.ok) return;
-    if (r.reason !== 'no_printer') alert(`주방 프린터로 인쇄하지 못했습니다 (${r.reason}).\n인쇄 창으로 다시 엽니다. 프린터 전원과 연결을 확인해 주십시오.`);
+/** 고객용: 메뉴별 금액·합계·결제 방법 (음식과 함께 전달) */
+function customerLines(o: Order): TicketLine[] {
+  const L: TicketLine[] = [
+    { t: '[ 고객용 ]', a: 'c', b: true },
+    { t: 'PASTA HOUSE by BOTTEGA', a: 'c', s: 1, b: true },
+    { t: 'HOTEL MUSEO 룸서비스', a: 'c' },
+    { hr: true },
+    row('객실', `${o.room_number ?? ''}호`),
+    row('주문번호', orderNo(o)),
+    row('주문 시각', kstTime(o.created_at)),
+    { hr: true },
+  ];
+  for (const it of o.order_items ?? []) {
+    L.push({ ...row(`${it.name} x${it.quantity}`, `${won(it.subtotal ?? it.price * it.quantity)}원`), b: true });
+    if (it.is_set) for (const c of it.set_components ?? []) for (const i of c.items) L.push({ t: `    - ${i.name}` });
+    for (const op of it.options ?? []) L.push({ t: `    + ${op.name}` });
   }
-  const items = (o.order_items ?? [])
-    .map((it) => {
-      const sub = it.is_set ? (it.set_components ?? []).flatMap((c) => c.items.map((i) => i.name)) : [];
-      const opts = (it.options ?? []).map((op) => op.name);
-      return `<div class="it row"><span>${escapeHtml(it.name)}</span><span>${it.quantity}개</span></div>${sub.map((n) => `<div class="sub">- ${escapeHtml(n)}</div>`).join('')}${opts.map((n) => `<div class="sub opt">+ ${escapeHtml(n)}</div>`).join('')}`;
-    })
-    .join('');
-  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>주방 영수증 ${o.id}</title>
-<style>
+  L.push({ hr: true });
+  L.push({ ...row('합계', `${won(o.total_amount ?? 0)}원`), s: 1, b: true });
+  L.push(row('결제', payLabel(o)));
+  if (o.guest_name) L.push(row('성함', o.guest_name));
+  if (o.request_note) L.push({ t: `요청: ${o.request_note}` });
+  L.push({ hr: true });
+  L.push({ t: '이용해 주셔서 감사합니다', a: 'c' });
+  return L;
+}
+
+const CSS = `
 @page { size: 80mm auto; margin: 4mm; }
 body { font-family: 'Noto Sans KR', 'Malgun Gothic', sans-serif; width: 72mm; margin: 0; color: #000; }
+.copy { page-break-after: always; break-after: page; }
+.copy:last-child { page-break-after: auto; break-after: auto; }
+.tag { font-size: 14px; font-weight: 900; text-align: center; }
 .room { font-size: 34px; font-weight: 900; text-align: center; margin: 4px 0; }
+.brand { font-size: 18px; font-weight: 800; text-align: center; margin: 2px 0; }
 .meta { font-size: 13px; text-align: center; }
 hr { border: 0; border-top: 1px dashed #000; margin: 8px 0; }
 .it { font-size: 18px; font-weight: 700; margin: 6px 0 2px; }
-.it.row { font-size: 18px; }
 .sub { font-size: 14px; margin-left: 18px; }
 .opt { font-weight: 700; }
 .note { background: #000; color: #fff; padding: 6px 8px; font-size: 16px; font-weight: 700; margin: 8px 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .row { display: flex; justify-content: space-between; font-size: 14px; }
-</style></head><body>
+.row.b { font-weight: 700; }
+.total { font-size: 18px; font-weight: 900; }
+`;
+
+const subHtml = (it: NonNullable<Order['order_items']>[number], boldOpt: boolean) => {
+  const sub = it.is_set ? (it.set_components ?? []).flatMap((c) => c.items.map((i) => i.name)) : [];
+  const opts = (it.options ?? []).map((op) => op.name);
+  return `${sub.map((n) => `<div class="sub">- ${escapeHtml(n)}</div>`).join('')}${opts.map((n) => `<div class="sub${boldOpt ? ' opt' : ''}">+ ${escapeHtml(n)}</div>`).join('')}`;
+};
+
+function storeHtml(o: Order): string {
+  const items = (o.order_items ?? []).map((it) => `<div class="it row"><span>${escapeHtml(it.name)}</span><span>${it.quantity}개</span></div>${subHtml(it, true)}`).join('');
+  return `<div class="copy">
+<div class="tag">[ 매장용 ]</div>
 <div class="meta">PASTA HOUSE 룸서비스</div>
 <div class="room">${escapeHtml(o.room_number ?? '')}호&nbsp;&nbsp;${payTag(o)}</div>
-<div class="meta">주문 #${String(o.id).padStart(4, '0')} · 주문 ${kstTime(o.created_at)} · 접수 ${kstTime(o.accepted_at ?? new Date().toISOString())}</div>
+<div class="meta">주문 ${orderNo(o)} · 주문 ${kstTime(o.created_at)} · 접수 ${kstTime(o.accepted_at ?? new Date().toISOString())}</div>
 <div class="meta"><b>약속 ${o.estimated_minutes ?? ''}분</b></div>
 <hr>${items}<hr>
 ${o.allergy_note ? `<div class="note">⚠ 알레르기: ${escapeHtml(o.allergy_note)}</div>` : ''}
@@ -82,14 +114,55 @@ ${o.request_note ? `<div class="note">요청: ${escapeHtml(o.request_note)}</div
 ${o.delivery_pref === 'door' ? `<div class="note">배달: ${DELIVERY_KO.door}</div>` : ''}
 <div class="row"><span>일회용 수저</span><span>${o.disposable_cutlery_qty ?? 0}개</span></div>
 <div class="row"><span>${o.payment_method === 'checkout' ? '객실 합산' : '카드 결제'}${o.guest_name ? ` (${escapeHtml(o.guest_name)})` : ''}</span><span>${won(o.total_amount ?? 0)}원</span></div>
-</body></html>`;
-  const withDialog = html.replace('</body>', '<script>window.onload=function(){window.print();setTimeout(function(){window.close();},300);};</script></body>');
+</div>`;
+}
+
+function customerHtml(o: Order): string {
+  const items = (o.order_items ?? [])
+    .map((it) => `<div class="row b"><span>${escapeHtml(it.name)} x${it.quantity}</span><span>${won(it.subtotal ?? it.price * it.quantity)}원</span></div>${subHtml(it, false)}`)
+    .join('');
+  return `<div class="copy">
+<div class="tag">[ 고객용 ]</div>
+<div class="brand">PASTA HOUSE by BOTTEGA</div>
+<div class="meta">HOTEL MUSEO 룸서비스</div>
+<hr>
+<div class="row"><span>객실</span><span>${escapeHtml(o.room_number ?? '')}호</span></div>
+<div class="row"><span>주문번호</span><span>${orderNo(o)}</span></div>
+<div class="row"><span>주문 시각</span><span>${kstTime(o.created_at)}</span></div>
+<hr>${items}<hr>
+<div class="row total"><span>합계</span><span>${won(o.total_amount ?? 0)}원</span></div>
+<div class="row"><span>결제</span><span>${payLabel(o)}</span></div>
+${o.guest_name ? `<div class="row"><span>성함</span><span>${escapeHtml(o.guest_name)}</span></div>` : ''}
+${o.request_note ? `<div class="sub" style="margin-left:0">요청: ${escapeHtml(o.request_note)}</div>` : ''}
+<hr><div class="meta">이용해 주셔서 감사합니다</div>
+</div>`;
+}
+
+/** 영수증 2장: 매장용 → 고객용 (각각 따로 잘림) */
+export async function printTicket(o: Order): Promise<void> {
+  // 프로그램에서 프린터를 골라 뒀으면 글자 방식으로 바로 출력 (한 번 보낼 때마다 한 장씩 잘림)
+  const direct = window.phDesktop?.printLines;
+  if (direct) {
+    const fail = (): { ok: false; reason: string } => ({ ok: false, reason: 'error' });
+    const r = await direct(storeLines(o)).catch(fail);
+    if (r.ok) {
+      const r2 = await direct(customerLines(o)).catch(fail);
+      if (!r2.ok) alert(`고객용 영수증을 인쇄하지 못했습니다 (${r2.reason}).\n주문판의 '인쇄' 버튼으로 다시 뽑아 주십시오.`);
+      return;
+    }
+    if (r.reason !== 'no_printer') alert(`주방 프린터로 인쇄하지 못했습니다 (${r.reason}).\n인쇄 창으로 다시 엽니다. 프린터 전원과 연결을 확인해 주십시오.`);
+  }
+  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>룸서비스 영수증 ${o.id}</title>
+<style>${CSS}</style></head><body>
+${storeHtml(o)}
+${customerHtml(o)}
+<script>window.onload=function(){window.print();setTimeout(function(){window.close();},300);};</script></body></html>`;
   const w = window.open('', '_blank', 'width=420,height=640');
   if (!w) {
     alert('팝업이 막혀 있어서 인쇄하지 못했습니다. 브라우저 주소창 오른쪽에서 팝업을 허용해 주십시오.');
     return;
   }
   w.document.open();
-  w.document.write(withDialog);
+  w.document.write(html);
   w.document.close();
 }
