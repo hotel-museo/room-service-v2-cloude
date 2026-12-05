@@ -49,7 +49,14 @@ function storeLines(o: Order): TicketLine[] {
   return L;
 }
 
-/** 고객용: 메뉴별 금액·합계·결제 방법 (음식과 함께 전달) */
+/** 고객용 특이사항 줄: 알레르기·요청·배달 방법 (있는 것만) */
+const customerNotes = (o: Order): string[] => [
+  ...(o.allergy_note ? [`알레르기: ${o.allergy_note}`] : []),
+  ...(o.request_note ? [`요청: ${o.request_note}`] : []),
+  ...(o.delivery_pref ? [`배달: ${DELIVERY_KO[o.delivery_pref]}`] : []),
+];
+
+/** 고객용: 메뉴별 금액·특이사항·수저·합계·결제 방법 (음식과 함께 전달) */
 function customerLines(o: Order): TicketLine[] {
   const L: TicketLine[] = [
     { t: '[ 고객용 ]', a: 'c', b: true },
@@ -65,9 +72,12 @@ function customerLines(o: Order): TicketLine[] {
     for (const op of it.options ?? []) L.push({ t: `    + ${op.name}` });
   }
   L.push({ hr: true });
+  // 특이사항·수저 (매장용과 같은 내용, 고객용은 검정 바탕 없이 굵게)
+  for (const n of customerNotes(o)) L.push({ t: n, b: true });
+  L.push(row('일회용 수저', `${o.disposable_cutlery_qty ?? 0}개`));
+  L.push({ hr: true });
   L.push({ ...row('합계', `${won(o.total_amount ?? 0)}원`), s: 1, b: true });
   L.push(row('결제', payLabel(o)));
-  if (o.request_note) L.push({ t: `요청: ${o.request_note}` });
   L.push({ hr: true });
   L.push({ t: '이용해 주셔서 감사합니다', a: 'c' });
   return L;
@@ -126,9 +136,11 @@ function customerHtml(o: Order): string {
 <div class="row"><span>주문번호</span><span>${orderNo(o)}</span></div>
 <div class="row"><span>주문 시각</span><span>${kstTime(o.created_at)}</span></div>
 <hr>${items}<hr>
+${customerNotes(o).map((n) => `<div class="row b"><span>${escapeHtml(n)}</span></div>`).join('')}
+<div class="row"><span>일회용 수저</span><span>${o.disposable_cutlery_qty ?? 0}개</span></div>
+<hr>
 <div class="row total"><span>합계</span><span>${won(o.total_amount ?? 0)}원</span></div>
 <div class="row"><span>결제</span><span>${escapeHtml(payLabel(o))}</span></div>
-${o.request_note ? `<div class="sub" style="margin-left:0">요청: ${escapeHtml(o.request_note)}</div>` : ''}
 <hr><div class="meta">이용해 주셔서 감사합니다</div>
 </div>`;
 }
