@@ -53,8 +53,6 @@ function storeLines(o: Order): TicketLine[] {
 function customerLines(o: Order): TicketLine[] {
   const L: TicketLine[] = [
     { t: '[ 고객용 ]', a: 'c', b: true },
-    { t: 'PASTA HOUSE by BOTTEGA', a: 'c', s: 1, b: true },
-    { t: 'HOTEL MUSEO 룸서비스', a: 'c' },
     { t: `${o.room_number ?? ''}호  ${payTag(o)}`, a: 'c', s: 2, b: true },
     { hr: true },
     row('주문번호', orderNo(o)),
@@ -123,8 +121,6 @@ function customerHtml(o: Order): string {
     .join('');
   return `<div class="copy">
 <div class="tag">[ 고객용 ]</div>
-<div class="brand">PASTA HOUSE by BOTTEGA</div>
-<div class="meta">HOTEL MUSEO 룸서비스</div>
 <div class="room">${escapeHtml(o.room_number ?? '')}호&nbsp;&nbsp;${payTag(o)}</div>
 <hr>
 <div class="row"><span>주문번호</span><span>${orderNo(o)}</span></div>
