@@ -9,6 +9,7 @@ export const REJECT_REASONS: Record<Lang, string>[] = [
   { ko: '주방 마감 시간입니다', en: 'The kitchen has closed for today.', ja: '本日のキッチン営業は終了しました。', zh: '厨房今天已结束营业。' },
   { ko: '주문이 많아 지금은 어렵습니다', en: 'We are too busy to take this order right now.', ja: 'ただいまご注文が混み合っております。', zh: '目前订单较多，暂时无法接单。' },
   { ko: '객실 번호를 확인할 수 없습니다', en: 'We could not verify your room number.', ja: '客室番号を確認できませんでした。', zh: '无法确认您的房间号。' },
+  { ko: '주문이 취소되었습니다', en: 'Your order has been cancelled.', ja: 'ご注文はキャンセルされました。', zh: '您的订单已取消。' },
 ];
 
 // 예전에 쓰던 문구도 번역되게
