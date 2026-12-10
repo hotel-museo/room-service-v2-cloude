@@ -119,7 +119,7 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 
 /* done list */
 .donelist { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 4px 16px; }
-.done-row { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--row); font-size: 15px; }
+.done-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 13px 0; border-bottom: 1px solid var(--row); font-size: 15px; }
 .done-row:last-child { border-bottom: 0; }
 .done-row strong { min-width: 60px; }
 .done-row .meta { flex: 1; }

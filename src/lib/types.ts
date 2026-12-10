@@ -144,6 +144,8 @@ export interface Order {
   settled_by?: string | null;
   settle_staff?: string | null;
   wings_posted_at?: string | null;
+  /** 직원용 취소 특이사항 (손님에게 안 보임) */
+  cancel_note?: string | null;
   checkout_paid_at?: string | null;
   checkout_staff?: string | null;
   checkout_note?: string | null;

@@ -18,7 +18,7 @@ import { loadMenuAdminData } from './menu/api';
 import { orderedCategories } from '../lib/categories';
 import { notifyPreview } from '../lib/preview';
 import { useToast } from './menu/ui';
-import { REJECT_REASONS as REJECT_PRESETS } from '../lib/rejectReasons';
+import { CANCEL_REASONS, REJECT_REASONS as REJECT_PRESETS } from '../lib/rejectReasons';
 
 const REJECT_REASONS = REJECT_PRESETS.map((r) => r.ko);
 const SERVICE: [ServiceStatus, string][] = [['open', '영업 중'], ['busy', '바쁨'], ['preparing', '준비 중'], ['closed', '마감']];
@@ -64,6 +64,7 @@ export function Board() {
   const [now, setNow] = useState(Date.now());
   const [rejecting, setRejecting] = useState<Order | null>(null);
   const [reason, setReason] = useState('');
+  const [cancelNote, setCancelNote] = useState('');
   const [query, setQuery] = useState('');
   // 조리 중(접수한) 주문을 취소할 때: 후불 단계 확인
   const isCancel = rejecting?.status === 'cooking';
@@ -240,7 +241,7 @@ export function Board() {
                   {o.payment_method === 'checkout' && !(o.wings_posted_at || b.wings.find((w) => w.id === o.id)?.wings_posted_at) && <div className="wings-flag">투숙객 후불 · WINGS 입력 전{o.guest_name ? ` (${o.guest_name})` : ''}</div>}
                   <div className="row-btns">
                     <button type="button" className="btn-outline" onClick={() => printTicket(o)}>인쇄</button>
-                    <button type="button" className="btn-outline danger" onClick={() => { setReason('주문이 취소되었습니다'); setRejecting(o); }}>주문 취소</button>
+                    <button type="button" className="btn-outline danger" onClick={() => { setReason(''); setCancelNote(''); setRejecting(o); }}>주문 취소</button>
                     <button type="button" className="btn-green wide" onClick={() => void b.complete(o.id)}>배달 완료</button>
                   </div>
                 </article>
@@ -256,7 +257,10 @@ export function Board() {
                 <div className="done-row" key={o.id}>
                   <strong>{o.room_number}호</strong>
                   <span className="meta">{orderNo(o.id)} · {kstTime(o.completed_at || o.rejected_at)}</span>
-                  <span className={o.status === 'rejected' ? 'tag tag--red' : 'tag'}>{o.status === 'rejected' ? '거절' : '완료'}</span>
+                  <span className={o.status === 'rejected' ? 'tag tag--red' : 'tag'}>{o.status === 'rejected' ? (o.accepted_at ? '취소' : '거절') : '완료'}</span>
+                  {o.status === 'rejected' && (o.rejection_reason || o.cancel_note) && (
+                    <small className="meta" style={{ flexBasis: '100%' }}>{o.rejection_reason}{o.cancel_note ? ` · 특이사항: ${o.cancel_note}` : ''}</small>
+                  )}
                 </div>
               ))}
             </div>
@@ -307,18 +311,33 @@ export function Board() {
             {isCancel && <p className="f-hint">이미 접수한 주문입니다. 취소하면 손님 화면에 사유와 '청구되지 않음'이 표시되고, 매출·후불 정산에서 빠집니다.</p>}
             {isCancel && rejSettled && <p className="f-hint" style={{ color: 'var(--red, #b42318)', fontWeight: 700 }}>프런트에서 이미 객실 반영을 확인한 주문입니다. 프런트에 먼저 확인을 되돌려 달라고 한 뒤 취소해 주십시오.</p>}
             {isCancel && !rejSettled && rejPosted && <p className="f-hint" style={{ color: 'var(--red, #b42318)', fontWeight: 700 }}>WINGS에 이미 입력한 투숙객 후불 주문입니다. 취소한 뒤 WINGS에서도 금액을 지워 주십시오.</p>}
-            <p className="meta">고른 사유가 손님 화면에 보입니다. 아래 버튼 사유는 손님 언어(영어·일본어·중국어)로 자동 번역됩니다.</p>
-            <div className="reasons">
-              {REJECT_REASONS.map((r) => (
-                <button type="button" key={r} className={reason === r ? 'is-on' : ''} aria-pressed={reason === r} onClick={() => setReason(r)}>{r}</button>
-              ))}
-            </div>
-            <label className="f-label" htmlFor="reject-custom">직접 입력</label>
-            <input id="reject-custom" className="search" placeholder="예: 트러플 크림 재료가 떨어졌습니다" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={120} />
-            {reason.trim() && !REJECT_REASONS.includes(reason.trim()) && <p className="f-hint">직접 쓴 사유는 번역되지 않고 그대로 보입니다. 외국인 손님이면 버튼 사유를 고르는 게 좋습니다.</p>}
+            {isCancel ? (
+              <>
+                <p className="meta">취소 사유를 골라 주십시오. 손님 화면에 손님 언어로 번역돼 보입니다.</p>
+                <div className="reasons">
+                  {CANCEL_REASONS.map((r) => (
+                    <button type="button" key={r.ko} className={reason === r.ko ? 'is-on' : ''} aria-pressed={reason === r.ko} onClick={() => setReason(r.ko)}>{r.label}</button>
+                  ))}
+                </div>
+                <label className="f-label" htmlFor="cancel-note">특이사항 <small className="meta">(직원만 보입니다 · 선택)</small></label>
+                <textarea id="cancel-note" className="search" rows={2} placeholder="예: 손님이 전화로 메뉴 변경 요청, 필라프로 다시 주문" value={cancelNote} onChange={(e) => setCancelNote(e.target.value)} maxLength={200} />
+              </>
+            ) : (
+              <>
+              <p className="meta">고른 사유가 손님 화면에 보입니다. 아래 버튼 사유는 손님 언어(영어·일본어·중국어)로 자동 번역됩니다.</p>
+              <div className="reasons">
+                {REJECT_REASONS.map((r) => (
+                  <button type="button" key={r} className={reason === r ? 'is-on' : ''} aria-pressed={reason === r} onClick={() => setReason(r)}>{r}</button>
+                ))}
+              </div>
+              <label className="f-label" htmlFor="reject-custom">직접 입력</label>
+              <input id="reject-custom" className="search" placeholder="예: 트러플 크림 재료가 떨어졌습니다" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={120} />
+              {reason.trim() && !REJECT_REASONS.includes(reason.trim()) && <p className="f-hint">직접 쓴 사유는 번역되지 않고 그대로 보입니다. 외국인 손님이면 버튼 사유를 고르는 게 좋습니다.</p>}
+              </>
+            )}
             <div className="row-btns">
               <button type="button" className="btn-outline" onClick={() => setRejecting(null)}>돌아가기</button>
-              <button type="button" className="btn-danger wide" disabled={!reason.trim() || (isCancel && rejSettled)} title={reason.trim() ? '' : '사유를 골라 주십시오'} onClick={() => { void b.reject(rejecting.id, reason.trim()); setRejecting(null); }}>{isCancel ? '주문 취소하기' : '거절하기'}</button>
+              <button type="button" className="btn-danger wide" disabled={!reason.trim() || (isCancel && rejSettled)} title={reason.trim() ? '' : '사유를 골라 주십시오'} onClick={() => { void b.reject(rejecting.id, reason.trim(), isCancel ? cancelNote.trim() : undefined); setRejecting(null); }}>{isCancel ? '주문 취소하기' : '거절하기'}</button>
             </div>
           </div>
         </div>

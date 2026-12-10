@@ -58,8 +58,8 @@ export function useBoard() {
   const accept = (id: number, minutes: number) =>
     patchOrder(id, { status: 'cooking', accepted_at: new Date().toISOString(), estimated_minutes: minutes });
   const complete = (id: number) => patchOrder(id, { status: 'completed', completed_at: new Date().toISOString() });
-  const reject = (id: number, reason: string) =>
-    patchOrder(id, { status: 'rejected', rejected_at: new Date().toISOString(), rejection_reason: reason });
+  const reject = (id: number, reason: string, note?: string) =>
+    patchOrder(id, { status: 'rejected', rejected_at: new Date().toISOString(), rejection_reason: reason, ...(note ? { cancel_note: note } : {}) });
 
   const setWingsPosted = async (id: number, on: boolean) => {
     const patch = { wings_posted_at: on ? new Date().toISOString() : null };

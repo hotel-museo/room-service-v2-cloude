@@ -46,7 +46,7 @@ export async function renderDailyReport(ymd: string, orders: Order[], rejected: 
   // 거절한 주문 (사유 포함)
   const rej = [...rejected].sort((a, b) => a.created_at.localeCompare(b.created_at));
   probe.font = `500 26px ${FONT}`;
-  const rejRows = rej.map((o) => ({ o, lines: wrap(probe, `사유: ${o.rejection_reason?.trim() || '기재 없음'}`, menuW) }));
+  const rejRows = rej.map((o) => ({ o, lines: wrap(probe, `사유: ${o.rejection_reason?.trim() || '기재 없음'}${o.cancel_note?.trim() ? ` / 특이사항: ${o.cancel_note.trim()}` : ''}`, menuW) }));
   const rejH = rej.length ? 110 + rejRows.reduce((a, r) => a + 32 + 44 + r.lines.length * 38 + 26, 0) : 0;
   const H = 640 + 160 + listH + 220 + rejH;
 
@@ -232,7 +232,7 @@ export async function renderDailyReport(ymd: string, orders: Order[], rejected: 
       x += ctx.measureText(guest).width + 16;
       ctx.fillStyle = C.sub;
       ctx.font = `500 24px ${FONT}`;
-      ctx.fillText(`${kstTime(o.created_at)}${o.rejected_at ? ` → ${kstTime(o.rejected_at)} 거절` : ''}`, x, y + 34);
+      ctx.fillText(`${kstTime(o.created_at)}${o.rejected_at ? ` → ${kstTime(o.rejected_at)} ${o.accepted_at ? '취소' : '거절'}` : ''}`, x, y + 34);
       // 금액 (청구 안 됨이라 취소선)
       ctx.textAlign = 'right';
       ctx.fillStyle = C.sub;
