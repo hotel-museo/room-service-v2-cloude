@@ -172,3 +172,22 @@ grant execute on function public.att_admin_set_pin(uuid,text), public.att_admin_
 grant select, insert, update, delete on public.att_staff, public.att_logs to authenticated;
 grant select, delete on public.att_devices to authenticated;
 grant usage, select on sequence public.att_logs_id_seq to authenticated;
+
+-- (추가) 떠 있는 QR 창용 키, PC 시계 오차 +30초 허용
+create or replace function public.att_admin_kiosk_key() returns text
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'not admin'; end if;
+  return (select encode(secret, 'hex') from att_kiosk where id = 1);
+end $$;
+revoke all on function public.att_admin_kiosk_key() from public, anon;
+grant execute on function public.att_admin_kiosk_key() to authenticated;
+create or replace function public.att_admin_rotate_kiosk_key() returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not is_admin() then raise exception 'not admin'; end if;
+  update att_kiosk set secret = extensions.gen_random_bytes(32) where id = 1;
+end $$;
+revoke all on function public.att_admin_rotate_kiosk_key() from public, anon;
+grant execute on function public.att_admin_rotate_kiosk_key() to authenticated;
+-- att_punch: 허용 구간 cur-2 ~ cur+1 (DB에 적용됨)
