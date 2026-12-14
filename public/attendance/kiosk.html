@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>출퇴근 QR</title>
+<link rel="manifest" href="kiosk.webmanifest">
+<meta name="theme-color" content="#00463c">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#00463c;color:#fff;font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.2vmin;padding:3vmin;text-align:center}
+.clock{font:700 clamp(28px,9vmin,88px)/1 "Inter Tight",sans-serif;color:#e6f5c8;font-variant-numeric:tabular-nums}
+.date{color:#cfe3dc;font-size:clamp(13px,2.6vmin,22px)}
+.qrbox{background:#fff;border-radius:18px;padding:2.4vmin;width:min(62vmin,520px);aspect-ratio:1;display:grid;place-items:center;position:relative}
+.qrbox svg{width:100%;height:100%;display:block}
+.qrbox .ov{position:absolute;inset:0;display:grid;place-items:center;background:#ffffffe6;color:#10201c;border-radius:18px;font-weight:700;padding:12px}
+.bar{width:min(62vmin,520px);height:8px;border-radius:9px;background:#0b5a4d;overflow:hidden}
+.bar i{display:block;height:100%;background:#e6f5c8;transition:width 1s linear}
+.hint{font-size:clamp(14px,3vmin,26px);font-weight:700}
+.sub{font-size:clamp(11px,2vmin,15px);color:#cfe3dc}
+form{background:#fff;color:#10201c;border-radius:16px;padding:22px;width:min(360px,92vw);display:grid;gap:10px;text-align:left}
+form h1{margin:0;font-size:20px}
+input,button{font:inherit;font-size:16px;min-height:46px;border-radius:10px;padding:8px 12px}
+input{border:1px solid #c7d3cf}
+button{border:0;background:#00463c;color:#fff;font-weight:700;cursor:pointer}
+.err{color:#c0392b;font-size:14px;min-height:20px;margin:0}
+.reset{position:fixed;right:10px;bottom:8px;background:none;border:0;color:#7fa89e;font-size:12px;min-height:0;padding:4px;cursor:pointer}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<form id="login" hidden autocomplete="off">
+  <h1>출퇴근 QR 화면 켜기</h1>
+  <p class="sub" style="color:#5b6b66;margin:0">관리자 화면에서 정한 <b>키오스크 비밀번호</b>를 넣으세요. 이 PC에 한 번만 저장됩니다.</p>
+  <input type="password" id="pw" placeholder="키오스크 비밀번호" required autocomplete="off">
+  <p class="err" id="err"></p>
+  <button type="submit">시작</button>
+</form>
+
+<main id="main" hidden style="display:contents">
+  <div class="clock" id="clock">--:--</div>
+  <div class="date" id="date"></div>
+  <div class="qrbox"><div id="qr"></div><div class="ov" id="ov" hidden></div></div>
+  <div class="bar"><i id="bar" style="width:100%"></i></div>
+  <div class="hint">휴대폰 카메라로 찍으면 출근 · 한 번 더 찍으면 퇴근</div>
+  <div class="sub">QR은 30초마다 바뀝니다 · 사진으로 찍어 보낸 QR은 쓸 수 없어요</div>
+</main>
+<button class="reset" id="reset" hidden>비밀번호 다시 입력</button>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="att.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const WD = '일월화수목금토';
+let pass = localStorage.getItem('att_kiosk_pass') || '', code = '', left = 30, failing = 0;
+
+function tick() {
+  const d = new Date();
+  $('#clock').textContent = ATT.pad(d.getHours()) + ':' + ATT.pad(d.getMinutes());
+  $('#date').textContent = (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + WD[d.getDay()] + '요일';
+  left = Math.max(0, left - 1);
+  $('#bar').style.width = (left / 30 * 100) + '%';
+  if (left <= 0) refresh();
+}
+function drawQr(text) {
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  $('#qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  $('#qr').style.width = '100%'; $('#qr').style.height = '100%';
+}
+async function refresh() {
+  left = 30;
+  try {
+    const r = await ATT.rpc('att_kiosk_code', { p_pass: pass });
+    if (!r.ok) { localStorage.removeItem('att_kiosk_pass'); pass = ''; showLogin('비밀번호가 맞지 않습니다. 관리자에게 확인하세요.'); return; }
+    failing = 0;
+    code = r.code; left = r.left || 30;
+    const url = new URL('./?c=' + encodeURIComponent(code), location.href).href;
+    drawQr(url);
+    $('#ov').hidden = true;
+  } catch (e) {
+    failing++;
+    $('#ov').textContent = '인터넷 연결을 확인하는 중… (' + failing + ')';
+    $('#ov').hidden = false;
+    left = 5;
+  }
+}
+function showLogin(msg) {
+  $('#main').hidden = true; $('#reset').hidden = true; $('#login').hidden = false;
+  $('#err').textContent = msg || ''; $('#pw').focus();
+}
+function start() {
+  $('#login').hidden = true; $('#main').hidden = false; $('#reset').hidden = false;
+  refresh();
+}
+$('#login').onsubmit = (e) => {
+  e.preventDefault();
+  pass = $('#pw').value; $('#pw').value = '';
+  localStorage.setItem('att_kiosk_pass', pass);
+  start();
+};
+$('#reset').onclick = () => { localStorage.removeItem('att_kiosk_pass'); pass = ''; showLogin(); };
+setInterval(tick, 1000); tick();
+if (pass) start(); else showLogin();
+</script>
+</body>
+</html>

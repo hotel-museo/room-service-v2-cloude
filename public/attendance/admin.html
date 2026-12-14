@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>출퇴근 관리자</title>
+<link rel="manifest" href="admin.webmanifest">
+<meta name="theme-color" content="#00463c">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--g:#00463c;--ink:#10201c;--mut:#5b6b66;--line:#dfe6e3;--card:#f4f7f5;--cor:#ff6f59}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:15px/1.55 "Noto Sans KR",system-ui,sans-serif}
+.num{font-family:"Inter Tight","Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums}
+header{background:var(--g);color:#fff}
+.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 24px 0;max-width:1200px;margin:0 auto}
+.top h1{margin:0;font-size:18px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a{color:#cfe3dc;text-decoration:none;padding:10px 14px;border-radius:10px 10px 0 0}
+nav a[aria-current=page]{background:#fff;color:var(--ink);font-weight:700}
+.wrap{max-width:1200px;margin:0 auto;padding:24px}
+h2{font-size:24px;margin:0 0 6px}
+.lead{color:var(--mut);margin:0 0 18px;max-width:80ch}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:16px}
+.toolbar label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+.chk{display:flex!important;align-items:center;gap:6px;color:var(--ink)!important;font-size:14px!important;min-height:42px}
+.chk input{width:18px;min-height:18px}
+input,select{font:inherit;min-height:42px;padding:6px 10px;border:1px solid #c7d3cf;border-radius:10px;background:#fff;width:100%}
+button{font:inherit;min-height:42px;padding:6px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-weight:500;white-space:nowrap}
+button.pri{background:var(--g);color:#fff;border-color:var(--g)}
+button.sm{min-height:34px;padding:2px 10px;font-size:13px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--mut);font-weight:500}
+td.r,th.r{text-align:right;white-space:nowrap}
+tfoot td{font-weight:700;border-top:2px solid var(--ink)}
+.scroll{overflow-x:auto}
+.sub{color:var(--mut);font-size:12px}
+.tag{font-size:12px;padding:2px 9px;border-radius:99px;white-space:nowrap;font-weight:700;display:inline-block}
+.tag.in{background:#dff3e8;color:#0a5a3a}.tag.out{background:#e4ecff;color:#1d3f9a}.tag.miss{background:#ffe5e0;color:#a3301d}.tag.no{background:var(--card);color:var(--mut)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:18px}
+.kpis div{border-top:3px solid var(--g);padding-top:8px}
+.kpis b{display:block;font:700 26px/1.1 "Inter Tight",sans-serif}
+.kpis span{font-size:13px;color:var(--mut)}
+.grid{font-size:12px}.grid th,.grid td{padding:5px 3px;text-align:center;white-space:nowrap}
+.grid th:first-child,.grid td:first-child{text-align:left}
+.grid .we{background:#fff3f0}
+.card{background:var(--card);border-radius:14px;padding:18px;margin-bottom:16px}
+.login{max-width:380px;margin:12vh auto;display:grid;gap:12px}
+dialog{border:0;border-radius:16px;padding:22px;width:min(560px,94vw);box-shadow:0 30px 80px #0006}
+dialog::backdrop{background:#0008}
+dialog form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+dialog label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+.full{grid-column:1/-1}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9}
+.toast.on{opacity:1}
+[hidden]{display:none!important}
+@media(max-width:640px){dialog form{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<form class="login card" id="loginF" hidden>
+  <h2>출퇴근 관리자</h2>
+  <p class="lead" style="margin:0">룸서비스 <b>보테가 관리자 계정</b>으로 로그인하세요.</p>
+  <input type="email" id="lEmail" placeholder="이메일" required autocomplete="username">
+  <input type="password" id="lPw" placeholder="비밀번호" required autocomplete="current-password">
+  <p class="sub" id="lErr" style="color:#c0392b;margin:0"></p>
+  <button class="pri" type="submit">로그인</button>
+</form>
+
+<div id="app" hidden>
+<header><div class="top">
+  <h1>BOTTEGA · PT 출퇴근 관리자</h1>
+  <nav>
+    <a href="#rec" data-v="rec">출퇴근 기록</a>
+    <a href="#pay" data-v="pay">월 급여</a>
+    <a href="#staff" data-v="staff">직원</a>
+    <a href="#set" data-v="set">설정</a>
+  </nav>
+</div></header>
+
+<section class="wrap" id="v-rec">
+  <h2>출퇴근 기록</h2>
+  <p class="lead">시각은 30분 단위로 반올림해 인정합니다(15분부터 올림). 30초마다 자동으로 새로고침됩니다.</p>
+  <div class="toolbar">
+    <label>날짜<input type="date" id="day"></label>
+    <button id="prev">◀ 전날</button><button id="next">다음날 ▶</button><button id="today">오늘</button>
+  </div>
+  <div class="kpis"><div><b class="num" id="cIn">0</b><span>출근</span></div><div><b class="num" id="cOut">0</b><span>퇴근</span></div><div><b class="num" id="cNo">0</b><span>미출근</span></div></div>
+  <div class="scroll"><table id="recT"><thead><tr><th>이름</th><th>사번</th><th class="r">출근 (실제 → 인정)</th><th class="r">퇴근 (실제 → 인정)</th><th class="r">인정 근무</th><th>상태</th><th></th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section class="wrap" id="v-pay" hidden>
+  <h2 id="payTitle">월 급여</h2>
+  <p class="lead">인정 시간 × 시급. <b>주휴 별도</b> 근무자는 월~일 한 주 15시간 이상이면 (주 시간 ÷ 40 × 8시간 × 시급)을 더합니다(최대 8시간분). <b>주휴 포함 시급</b> 근무자는 주휴수당을 따로 계산하지 않습니다. 2026년 최저시급 10,320원.</p>
+  <div class="toolbar">
+    <label>월<input type="month" id="mon"></label>
+    <label class="chk"><input type="checkbox" id="brk"> 휴게시간 차감 (4시간↑ 30분, 8시간↑ 1시간)</label>
+    <label>공제<select id="tax"><option value="0">공제 없음</option><option value="3.3">사업소득 3.3%</option></select></label>
+    <button id="csvPay" class="pri">급여 CSV</button><button id="csvGrid">근무 내역 CSV</button>
+  </div>
+  <div class="kpis"><div><b class="num" id="kH">0</b><span>총 인정 근무</span></div><div><b class="num" id="kG">0원</b><span>세전 합계</span></div><div><b class="num" id="kN">0원</b><span>실지급 합계</span></div><div><b class="num" id="kP">0명</b><span>근무 인원</span></div></div>
+  <div class="scroll"><table id="payT"><thead><tr><th>이름</th><th class="r">근무일</th><th class="r">인정 시간</th><th class="r">시급</th><th class="r">기본급</th><th class="r">주휴수당</th><th class="r">세전</th><th class="r">공제</th><th class="r">실지급</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+  <h3>월 근무표 (인정 시간)</h3>
+  <div class="scroll"><table class="grid" id="gridT"></table></div>
+</section>
+
+<section class="wrap" id="v-staff" hidden>
+  <h2>직원</h2>
+  <p class="lead">직원을 등록하고 <b>사번과 PIN</b>을 알려주세요. 직원은 휴대폰으로 PC 화면 QR을 처음 찍을 때 사번·PIN을 한 번 넣으면 그 휴대폰이 등록됩니다. 휴대폰을 바꾸면 '휴대폰 해제' 후 다시 등록하게 하세요.</p>
+  <div class="toolbar"><button class="pri" id="addBtn">+ 직원 추가</button><label class="chk"><input type="checkbox" id="showOff"> 퇴사자 보기</label></div>
+  <div class="scroll"><table id="staffT"><thead><tr><th>사번</th><th>이름</th><th>파트</th><th class="r">시급</th><th>주휴</th><th>연락처</th><th>휴대폰</th><th></th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section class="wrap" id="v-set" hidden>
+  <h2>설정</h2>
+  <div class="card">
+    <h3 style="margin-top:0">PC 출퇴근 QR 화면</h3>
+    <p class="lead" id="kState">확인 중…</p>
+    <form class="toolbar" id="kioskF" autocomplete="off">
+      <label style="flex:1 1 240px">키오스크 비밀번호 (6자 이상)<input type="password" id="kPw" minlength="6" required autocomplete="new-password"></label>
+      <button class="pri" type="submit">저장</button>
+    </form>
+    <p class="sub">비밀번호를 바꾸면 PC QR 화면에서 새 비밀번호를 다시 넣어야 합니다.</p>
+    <p><a id="kioskLink" target="_blank" rel="noopener">PC QR 화면 열기 ↗</a></p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">로그인</h3>
+    <p class="lead" id="who"></p>
+    <button id="logout">로그아웃</button>
+  </div>
+</section>
+</div>
+
+<dialog id="empD"><form id="empF" method="dialog" autocomplete="off">
+  <h3 class="full" style="margin:0" id="empT">직원 추가</h3>
+  <label>사번<input id="fNo" required maxlength="20" placeholder="P001"></label>
+  <label>이름<input id="fName" required maxlength="30"></label>
+  <label>파트<input id="fDept" maxlength="30" placeholder="주말 오전"></label>
+  <label id="pinL">PIN (숫자 4~6자리)<input id="fPin" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="수정 시 비우면 그대로"></label>
+  <label>시급 (원)<input id="fWage" type="number" min="0" step="1"></label>
+  <label>주휴수당<select id="fJuhu"><option value="sep">주휴 별도</option><option value="incl">주휴 포함 시급</option></select></label>
+  <label>연락처<input id="fPhone" maxlength="20" inputmode="tel"></label>
+  <label>입사일<input id="fStart" type="date"></label>
+  <label class="full">메모<input id="fMemo" maxlength="200"></label>
+  <p class="sub full" style="margin:0">주민등록번호·계좌번호는 넣지 마세요.</p>
+  <div class="full" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" id="fDev" class="sm">휴대폰 등록 해제</button><button type="button" id="fOff" class="sm">퇴사 처리</button><span style="flex:1"></span><button type="button" id="fCancel">취소</button><button class="pri" type="submit">저장</button></div>
+</form></dialog>
+
+<dialog id="fixD"><form id="fixF" method="dialog" autocomplete="off">
+  <h3 class="full" style="margin:0" id="fixT">시간 수정</h3>
+  <label>출근<input type="time" id="xIn"></label>
+  <label>퇴근<input type="time" id="xOut"></label>
+  <label class="full">수정 사유 (필수)<input id="xWhy" required maxlength="100" placeholder="예: 퇴근 QR 누락, 본인 확인"></label>
+  <p class="sub full" style="margin:0">비운 칸은 기록 없음. 원래 기록은 지우지 않고 무효 처리해 이력으로 남깁니다.</p>
+  <div class="full" style="display:flex;gap:8px;justify-content:flex-end"><button type="button" id="xCancel">취소</button><button class="pri" type="submit">저장</button></div>
+</form></dialog>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="att.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const { pad, hm, ymd, esc } = ATT;
+const sb = supabase.createClient(ATT.URL, ATT.KEY, { auth: { storageKey: 'att_admin_auth', persistSession: true } });
+const WD = '일월화수목금토', MINW = 10320;
+const R30 = (t) => Math.round(t / 18e5) * 18e5;
+const won = (n) => Math.round(n).toLocaleString('ko-KR') + '원';
+const hrs = (m) => { m = Math.round(m); return Math.floor(m / 60) + '시간' + (m % 60 ? ' ' + (m % 60) + '분' : ''); };
+const parseDay = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const prefs = JSON.parse(localStorage.getItem('att_admin_prefs') || '{}');
+const savePrefs = () => localStorage.setItem('att_admin_prefs', JSON.stringify(prefs));
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2600); }
+const must = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
+
+let staff = [], devices = new Set(), dayLogs = [], monLogs = [], viewDay = ymd(new Date()), viewMon = viewDay.slice(0, 7), editing = null, fixing = null;
+
+/* ---------- 계산 ---------- */
+const brkMin = (m) => (prefs.brk ? (m >= 480 ? 60 : m >= 240 ? 30 : 0) : 0);
+function rec(L, sid, day) {
+  const m = L.filter((l) => l.staff_id === sid && l.work_date === day && !l.void).sort((a, b) => new Date(a.ts) - new Date(b.ts));
+  const inL = m.find((l) => l.type === 'in'), i = inL ? +new Date(inL.ts) : null;
+  const outs = m.filter((l) => l.type === 'out' && (!i || +new Date(l.ts) > i));
+  const o = outs.length ? +new Date(outs[outs.length - 1].ts) : null;
+  const ri = i && R30(i), ro = o && R30(o);
+  let mins = ri && ro ? Math.max(0, (ro - ri) / 6e4) : 0;
+  const b = brkMin(mins); mins = Math.max(0, mins - b);
+  let st = 'no', lab = '미출근';
+  if (i) { st = 'in'; lab = o ? '퇴근' : (day < ymd(new Date()) ? '미퇴근' : '근무 중'); if (!o && day < ymd(new Date())) st = 'miss'; if (o) st = 'out'; }
+  else if (m.some((l) => l.type === 'out')) { st = 'miss'; lab = '출근 누락'; }
+  const ed = m.find((l) => l.edited);
+  return { i, o, ri, ro, mins, brk: b, st, lab, any: m.length > 0, edited: ed ? ed.reason || '수정됨' : '' };
+}
+function weekKey(day) { const d = parseDay(day); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d); }
+function payFor(s) {
+  const days = [...new Set(monLogs.filter((l) => l.staff_id === s.id).map((l) => l.work_date))].sort();
+  const per = days.map((d) => ({ d, r: rec(monLogs, s.id, d) }));
+  const mins = per.reduce((a, x) => a + x.r.mins, 0), wage = Number(s.wage) || 0, incl = !!s.juhu_incl;
+  const base = (mins / 60) * wage, wk = {};
+  per.forEach((x) => (wk[weekKey(x.d)] = (wk[weekKey(x.d)] || 0) + x.r.mins));
+  let juhu = 0; if (!incl) for (const m of Object.values(wk)) { const h = m / 60; if (h >= 15) juhu += (Math.min(h, 40) / 40) * 8 * wage; }
+  const gross = Math.round(base) + Math.round(juhu);
+  const tax = Number(prefs.tax || 0) ? Math.floor((gross * Number(prefs.tax)) / 100 / 10) * 10 : 0;
+  return { s, per, mins, wage, incl, base: Math.round(base), juhu: Math.round(juhu), gross, tax, net: gross - tax, workDays: per.filter((x) => x.r.mins > 0).length, under: wage > 0 && wage < MINW };
+}
+
+/* ---------- 불러오기 ---------- */
+async function loadStaff() {
+  staff = must(await sb.from('att_staff').select('id,emp_no,name,dept,wage,juhu_incl,phone,start_date,memo,active,pin_hash').order('emp_no'));
+  staff.forEach((s) => { s.has_pin = !!s.pin_hash; delete s.pin_hash; });
+  devices = new Set(must(await sb.from('att_devices').select('staff_id')).map((d) => d.staff_id));
+}
+async function loadDay() { dayLogs = must(await sb.from('att_logs').select('*').eq('work_date', viewDay)); renderRec(); }
+async function loadMon() {
+  const [y, m] = viewMon.split('-').map(Number);
+  monLogs = must(await sb.from('att_logs').select('*').gte('work_date', viewMon + '-01').lte('work_date', viewMon + '-' + pad(new Date(y, m, 0).getDate())));
+  renderPay();
+}
+const activeStaff = () => staff.filter((s) => s.active);
+
+/* ---------- 화면 ---------- */
+const tp = (a, r) => (a ? '<span class="sub">' + hm(a) + ' →</span> <b>' + hm(r) + '</b>' : '—');
+function renderRec() {
+  $('#day').value = viewDay;
+  const list = staff.filter((s) => s.active || dayLogs.some((l) => l.staff_id === s.id));
+  const rows = list.map((s) => ({ s, r: rec(dayLogs, s.id, viewDay) })).sort((a, b) => (a.r.i || 9e15) - (b.r.i || 9e15) || a.s.name.localeCompare(b.s.name, 'ko'));
+  $('#cIn').textContent = rows.filter((x) => x.r.i).length;
+  $('#cOut').textContent = rows.filter((x) => x.r.o).length;
+  $('#cNo').textContent = rows.filter((x) => !x.r.i && x.s.active).length;
+  $('#recT tbody').innerHTML = rows.length ? rows.map(({ s, r }) => '<tr><td><b>' + esc(s.name) + '</b></td><td>' + esc(s.emp_no) + '</td><td class="r num">' + tp(r.i, r.ri) + '</td><td class="r num">' + tp(r.o, r.ro) + '</td><td class="r num">' + (r.mins ? hrs(r.mins) + (r.brk ? ' <span class="sub">(휴게 −' + r.brk + '분)</span>' : '') : '—') + '</td><td><span class="tag ' + r.st + '">' + esc(r.lab) + '</span>' + (r.edited ? ' <span class="tag no" title="' + esc(r.edited) + '">수정됨</span>' : '') + '</td><td><button class="sm" data-fix="' + s.id + '">시간 수정</button></td></tr>').join('') : '<tr><td colspan="7" class="sub">등록된 직원이 없습니다. 직원 탭에서 추가하세요.</td></tr>';
+}
+function renderPay() {
+  $('#mon').value = viewMon;
+  const [y, m] = viewMon.split('-').map(Number);
+  $('#payTitle').textContent = y + '년 ' + m + '월 급여';
+  const list = staff.filter((s) => s.active || monLogs.some((l) => l.staff_id === s.id)).map(payFor);
+  const t = list.reduce((a, p) => ({ mins: a.mins + p.mins, base: a.base + p.base, juhu: a.juhu + p.juhu, gross: a.gross + p.gross, tax: a.tax + p.tax, net: a.net + p.net }), { mins: 0, base: 0, juhu: 0, gross: 0, tax: 0, net: 0 });
+  $('#kH').textContent = hrs(t.mins); $('#kG').textContent = won(t.gross); $('#kN').textContent = won(t.net); $('#kP').textContent = list.filter((p) => p.mins > 0).length + '명';
+  $('#payT tbody').innerHTML = list.map((p) => '<tr><td><b>' + esc(p.s.name) + '</b> <span class="sub">' + esc(p.s.emp_no) + '</span></td><td class="r num">' + p.workDays + '일</td><td class="r num">' + hrs(p.mins) + '</td><td class="r num">' + (p.wage ? won(p.wage) + '<br><span class="sub">' + (p.incl ? '주휴 포함' : '주휴 별도') + '</span>' + (p.under ? '<br><span class="tag miss">최저임금 미달</span>' : '') : '<span class="tag miss">시급 미입력</span>') + '</td><td class="r num">' + won(p.base) + '</td><td class="r num">' + (p.incl ? '<span class="sub">해당 없음</span>' : won(p.juhu)) + '</td><td class="r num">' + won(p.gross) + '</td><td class="r num">' + (p.tax ? '−' + won(p.tax) : '0원') + '</td><td class="r num"><b>' + won(p.net) + '</b></td></tr>').join('') || '<tr><td colspan="9" class="sub">기록이 없습니다.</td></tr>';
+  $('#payT tfoot').innerHTML = list.length ? '<tr><td>합계</td><td></td><td class="r num">' + hrs(t.mins) + '</td><td></td><td class="r num">' + won(t.base) + '</td><td class="r num">' + won(t.juhu) + '</td><td class="r num">' + won(t.gross) + '</td><td class="r num">' + (t.tax ? '−' + won(t.tax) : '0원') + '</td><td class="r num">' + won(t.net) + '</td></tr>' : '';
+  const n = new Date(y, m, 0).getDate();
+  let h = '<thead><tr><th>이름</th>';
+  for (let d = 1; d <= n; d++) { const w = new Date(y, m - 1, d).getDay(); h += '<th class="' + (w === 0 || w === 6 ? 'we' : '') + '">' + d + '<br><span class="sub">' + WD[w] + '</span></th>'; }
+  h += '<th>합계</th></tr></thead><tbody>';
+  h += list.map((p) => { let row = '<tr><td><b>' + esc(p.s.name) + '</b></td>';
+    for (let d = 1; d <= n; d++) { const day = viewMon + '-' + pad(d), w = new Date(y, m - 1, d).getDay(), x = p.per.find((q) => q.d === day);
+      const v = x ? (x.r.mins ? String(+(x.r.mins / 60).toFixed(2)) : x.r.st === 'miss' ? '!' : '') : '';
+      row += '<td class="num ' + (w === 0 || w === 6 ? 'we' : '') + '"' + (v === '!' ? ' style="color:var(--cor)" title="출근 또는 퇴근 누락"' : '') + '>' + v + '</td>'; }
+    return row + '<td class="num"><b>' + String(+(p.mins / 60).toFixed(2)) + '</b></td></tr>'; }).join('');
+  $('#gridT').innerHTML = h + '</tbody>';
+}
+function renderStaff() {
+  const list = staff.filter((s) => s.active || $('#showOff').checked);
+  $('#staffT tbody').innerHTML = list.length ? list.map((s) => '<tr' + (s.active ? '' : ' style="opacity:.5"') + '><td>' + esc(s.emp_no) + '</td><td><b>' + esc(s.name) + '</b>' + (s.active ? '' : ' <span class="tag no">퇴사</span>') + (s.has_pin ? '' : ' <span class="tag miss">PIN 없음</span>') + '</td><td>' + esc(s.dept || '') + '</td><td class="r num">' + (s.wage ? won(s.wage) : '<span class="tag miss">미입력</span>') + '</td><td>' + (s.juhu_incl ? '포함' : '별도') + '</td><td class="num">' + esc(s.phone || '') + '</td><td>' + (devices.has(s.id) ? '<span class="tag in">등록됨</span>' : '<span class="tag no">미등록</span>') + '</td><td><button class="sm" data-edit="' + s.id + '">수정</button></td></tr>').join('') : '<tr><td colspan="8" class="sub">아직 직원이 없습니다.</td></tr>';
+}
+async function renderSet() {
+  $('#kioskLink').href = new URL('kiosk.html', location.href).href;
+  try { const r = must(await sb.rpc('att_admin_kiosk_state')); $('#kState').textContent = r.has_pass ? '키오스크 비밀번호가 설정되어 있습니다. PC에서 아래 링크를 열고 비밀번호를 한 번 넣으면 QR이 계속 표시됩니다.' : '아직 키오스크 비밀번호가 없습니다. 먼저 정해야 PC에 QR이 뜹니다.'; } catch (e) { $('#kState').textContent = '상태를 확인하지 못했습니다: ' + e.message; }
+}
+
+/* ---------- 라우팅 ---------- */
+const V = ['rec', 'pay', 'staff', 'set'];
+function route() {
+  const v = V.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'rec';
+  V.forEach((k) => ($('#v-' + k).hidden = k !== v));
+  document.querySelectorAll('nav a').forEach((a) => a.dataset.v === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  if (v === 'rec') loadDay().catch((e) => toast(e.message));
+  if (v === 'pay') loadMon().catch((e) => toast(e.message));
+  if (v === 'staff') renderStaff();
+  if (v === 'set') renderSet();
+}
+addEventListener('hashchange', route);
+setInterval(() => { if (!$('#app').hidden && location.hash !== '#pay' && location.hash !== '#staff' && location.hash !== '#set') loadDay().catch(() => {}); }, 30000);
+
+/* ---------- 직원 편집 ---------- */
+function openEmp(id) {
+  editing = id; const s = staff.find((x) => x.id === id) || {};
+  $('#empT').textContent = id ? '직원 정보 수정' : '직원 추가';
+  $('#fNo').value = s.emp_no || ''; $('#fName').value = s.name || ''; $('#fDept').value = s.dept || '';
+  $('#fPin').value = ''; $('#fPin').required = !id; $('#fPin').placeholder = id ? '바꿀 때만 입력' : '예: 1234';
+  $('#fWage').value = s.wage || ''; $('#fJuhu').value = s.juhu_incl ? 'incl' : 'sep'; $('#fPhone').value = s.phone || '';
+  $('#fStart').value = s.start_date || ''; $('#fMemo').value = s.memo || '';
+  $('#fDev').hidden = !id || !devices.has(id); $('#fOff').hidden = !id; $('#fOff').textContent = s.active === false ? '재입사 처리' : '퇴사 처리';
+  $('#empD').showModal();
+}
+$('#addBtn').onclick = () => openEmp(null);
+$('#fCancel').onclick = () => $('#empD').close();
+$('#empF').onsubmit = async (e) => {
+  e.preventDefault();
+  const pin = $('#fPin').value.trim();
+  if (pin && !/^[0-9]{4,6}$/.test(pin)) { toast('PIN은 숫자 4~6자리입니다'); return; }
+  const row = { emp_no: $('#fNo').value.trim().replace(/\s/g, ''), name: $('#fName').value.trim(), dept: $('#fDept').value.trim(), wage: Number($('#fWage').value) || 0, juhu_incl: $('#fJuhu').value === 'incl', phone: $('#fPhone').value.trim(), start_date: $('#fStart').value || null, memo: $('#fMemo').value.trim() };
+  try {
+    let id = editing;
+    if (id) must(await sb.from('att_staff').update(row).eq('id', id));
+    else id = must(await sb.from('att_staff').insert(row).select('id').single()).id;
+    if (pin) must(await sb.rpc('att_admin_set_pin', { p_staff: id, p_pin: pin }));
+    if (row.wage && row.wage < MINW) toast('주의: 시급이 2026년 최저시급(10,320원)보다 낮습니다');
+    else toast(row.name + ' 님 정보를 저장했습니다');
+    $('#empD').close(); await loadStaff(); renderStaff();
+  } catch (x) { toast(/duplicate|unique/.test(x.message) ? '이미 있는 사번입니다' : '저장 실패: ' + x.message); }
+};
+function twice(b, label, fn) { if (b.dataset.sure) { delete b.dataset.sure; fn(); } else { const t = b.textContent; b.dataset.sure = 1; b.textContent = label; setTimeout(() => { if (b.dataset.sure) { delete b.dataset.sure; b.textContent = t; } }, 3000); } }
+$('#fDev').onclick = (e) => twice(e.currentTarget, '정말 해제? 한 번 더', async () => { try { must(await sb.from('att_devices').delete().eq('staff_id', editing)); await loadStaff(); renderStaff(); $('#empD').close(); toast('휴대폰 등록을 해제했습니다. 다음에 QR을 찍을 때 다시 등록합니다'); } catch (x) { toast(x.message); } });
+$('#fOff').onclick = (e) => { const s = staff.find((x) => x.id === editing); twice(e.currentTarget, s.active ? '정말 퇴사? 한 번 더' : '재입사? 한 번 더', async () => { try { must(await sb.from('att_staff').update({ active: !s.active }).eq('id', editing)); if (s.active) must(await sb.from('att_devices').delete().eq('staff_id', editing)); await loadStaff(); renderStaff(); $('#empD').close(); toast(s.active ? '퇴사 처리했습니다 (기록은 유지)' : '재입사 처리했습니다'); } catch (x) { toast(x.message); } }); };
+
+/* ---------- 시간 수정 ---------- */
+document.addEventListener('click', (e) => {
+  const ed = e.target.closest('[data-edit]'); if (ed) { openEmp(ed.dataset.edit); return; }
+  const fx = e.target.closest('[data-fix]'); if (fx) {
+    fixing = fx.dataset.fix; const s = staff.find((x) => x.id === fixing), r = rec(dayLogs, fixing, viewDay);
+    $('#fixT').textContent = s.name + ' · ' + viewDay + ' 시간 수정';
+    $('#xIn').value = r.i ? hm(r.i) : ''; $('#xOut').value = r.o ? hm(r.o) : ''; $('#xWhy').value = '';
+    $('#fixD').showModal();
+  }
+});
+$('#xCancel').onclick = () => $('#fixD').close();
+$('#fixF').onsubmit = async (e) => {
+  e.preventDefault();
+  const a = $('#xIn').value, b = $('#xOut').value, why = $('#xWhy').value.trim();
+  if (!why) { toast('수정 사유를 입력하세요'); return; }
+  if (a && b && b <= a) { toast('퇴근이 출근보다 늦어야 합니다'); return; }
+  const at = (t) => { const [h, m] = t.split(':').map(Number); const d = parseDay(viewDay); d.setHours(h, m, 0, 0); return d.toISOString(); };
+  try {
+    must(await sb.from('att_logs').update({ void: true, void_reason: why }).eq('staff_id', fixing).eq('work_date', viewDay).eq('void', false));
+    const ins = [];
+    if (a) ins.push({ staff_id: fixing, work_date: viewDay, type: 'in', ts: at(a), edited: true, reason: why });
+    if (b) ins.push({ staff_id: fixing, work_date: viewDay, type: 'out', ts: at(b), edited: true, reason: why });
+    if (ins.length) must(await sb.from('att_logs').insert(ins));
+    $('#fixD').close(); toast('수정했습니다'); loadDay();
+  } catch (x) { toast('수정 실패: ' + x.message); }
+};
+
+/* ---------- 도구 ---------- */
+const shift = (n) => { const d = parseDay(viewDay); d.setDate(d.getDate() + n); viewDay = ymd(d); loadDay(); };
+$('#prev').onclick = () => shift(-1); $('#next').onclick = () => shift(1); $('#today').onclick = () => { viewDay = ymd(new Date()); loadDay(); };
+$('#day').onchange = (e) => { if (e.target.value) { viewDay = e.target.value; loadDay(); } };
+$('#mon').onchange = (e) => { if (e.target.value) { viewMon = e.target.value; loadMon(); } };
+$('#brk').checked = !!prefs.brk; $('#tax').value = String(prefs.tax || 0);
+$('#brk').onchange = (e) => { prefs.brk = e.target.checked; savePrefs(); renderPay(); renderRec(); };
+$('#tax').onchange = (e) => { prefs.tax = Number(e.target.value); savePrefs(); renderPay(); };
+$('#showOff').onchange = renderStaff;
+const csvCell = (v) => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+function saveCsv(name, rows) {
+  const blob = new Blob(['﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$('#csvPay').onclick = () => { const L = staff.filter((s) => s.active || monLogs.some((l) => l.staff_id === s.id)).map(payFor);
+  saveCsv('급여_' + viewMon + '.csv', [['월', '사번', '이름', '파트', '근무일', '인정 근무(시간)', '시급', '주휴 방식', '기본급', '주휴수당', '세전', '공제', '실지급'], ...L.map((p) => [viewMon, p.s.emp_no, p.s.name, p.s.dept || '', p.workDays, +(p.mins / 60).toFixed(2), p.wage, p.incl ? '포함' : '별도', p.base, p.juhu, p.gross, p.tax, p.net])]); };
+$('#csvGrid').onclick = () => { const rows = [['날짜', '사번', '이름', '실제 출근', '인정 출근', '실제 퇴근', '인정 퇴근', '휴게 차감(분)', '인정 근무(시간)', '수정 사유']];
+  staff.forEach((s) => payFor(s).per.forEach(({ d, r }) => rows.push([d, s.emp_no, s.name, r.i ? hm(r.i) : '', r.i ? hm(r.ri) : '', r.o ? hm(r.o) : '', r.o ? hm(r.ro) : '', r.brk, +(r.mins / 60).toFixed(2), r.edited])));
+  rows.splice(1, rows.length, ...rows.slice(1).sort((a, b) => (a[0] + a[1]).localeCompare(b[0] + b[1]))); saveCsv('근무내역_' + viewMon + '.csv', rows); };
+$('#kioskF').onsubmit = async (e) => { e.preventDefault(); try { must(await sb.rpc('att_admin_set_kiosk_pass', { p_pass: $('#kPw').value })); $('#kPw').value = ''; toast('키오스크 비밀번호를 저장했습니다'); renderSet(); } catch (x) { toast('저장 실패: ' + x.message); } };
+$('#logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+/* ---------- 로그인 ---------- */
+$('#loginF').onsubmit = async (e) => {
+  e.preventDefault(); $('#lErr').textContent = '';
+  const { error } = await sb.auth.signInWithPassword({ email: $('#lEmail').value.trim(), password: $('#lPw').value });
+  if (error) { $('#lErr').textContent = '로그인 실패: 이메일 또는 비밀번호를 확인하세요.'; return; }
+  $('#lPw').value = ''; boot();
+};
+async function boot() {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) { $('#loginF').hidden = false; $('#app').hidden = true; return; }
+  try {
+    const role = must(await sb.rpc('my_role'));
+    if (role !== 'admin') { await sb.auth.signOut(); $('#loginF').hidden = false; $('#app').hidden = true; $('#lErr').textContent = '관리자 계정만 들어올 수 있습니다.'; return; }
+    $('#who').textContent = data.session.user.email + ' 계정으로 로그인됨';
+    $('#loginF').hidden = true; $('#app').hidden = false;
+    await loadStaff(); route();
+  } catch (x) { $('#loginF').hidden = false; $('#lErr').textContent = '불러오기 실패: ' + x.message; }
+}
+boot();
+</script>
+</body>
+</html>
