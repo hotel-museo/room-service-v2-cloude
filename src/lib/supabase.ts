@@ -59,6 +59,17 @@ const authStorage = {
   },
 };
 
+// 비밀번호 재설정 메일 링크로 들어왔는지 (클라이언트가 주소의 #토큰을 지우기 전에 읽어 둡니다)
+const HASH = typeof location !== 'undefined' ? location.hash : '';
+export const RECOVERY_IN_URL = /type=recovery/.test(HASH);
+export const LINK_ERROR_IN_URL = /error_code=|error_description=/.test(HASH);
+
+/** 재설정 메일 링크가 돌아올 주소 (지금 보고 있는 화면) */
+export function resetRedirectUrl(): string {
+  if (location.protocol.startsWith('http')) return location.origin + location.pathname;
+  return 'https://hotel-museo.github.io/room-service-v2-cloude/admin/';
+}
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storage: authStorage },
 });

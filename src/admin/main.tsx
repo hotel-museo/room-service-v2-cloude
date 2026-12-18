@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
 import '../styles/admin.css';
+import { NewPassword, useRecovery } from './Recovery';
 import { supabase } from '../lib/supabase';
 import { Board } from './Board';
 import { Login } from './Login';
@@ -20,6 +21,7 @@ function NoAccess() {
 }
 
 function AdminApp() {
+  const [recovering, endRecovery] = useRecovery();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
 
   useEffect(() => {
@@ -33,11 +35,12 @@ function AdminApp() {
     if (!session) { setRole(null); return; }
     void supabase.rpc('my_role').then(({ data }) => {
       const r = (data as string) ?? 'none';
-      if (r === 'front') location.replace('../front/');
+      if (r === 'front' && !recovering) location.replace('../front/');
       else setRole(r);
     });
-  }, [session]);
+  }, [session, recovering]);
 
+  if (recovering) return <NewPassword onDone={endRecovery} />;
   if (session === undefined || (session && role === null)) return <div className="boot">PASTA HOUSE</div>;
   if (session && role === 'none') return <NoAccess />;
   return session ? <Board /> : <Login />;

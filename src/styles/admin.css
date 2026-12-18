@@ -497,3 +497,5 @@ td.bar-col { display: flex; align-items: center; gap: 8px; }
 .close-warn strong { font-size: 14px; }
 .close-warn-btns { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
 .close-warn-btns .btn-outline { display: inline-flex; align-items: center; text-decoration: none; height: 34px; }
+
+.login-link { background: none; border: 0; padding: 8px; font: inherit; font-size: 14px; color: var(--ink-2); text-decoration: underline; cursor: pointer; }

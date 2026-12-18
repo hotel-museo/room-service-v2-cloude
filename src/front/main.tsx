@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session } from '@supabase/supabase-js';
 import '../styles/admin.css';
+import { NewPassword, useRecovery } from '../admin/Recovery';
 import { supabase } from '../lib/supabase';
 import { Login } from '../admin/Login';
 import { FrontApp } from './FrontApp';
@@ -20,6 +21,7 @@ function NoAccess() {
 }
 
 function FrontRoot() {
+  const [recovering, endRecovery] = useRecovery();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
 
   useEffect(() => {
@@ -35,6 +37,7 @@ function FrontRoot() {
     void supabase.rpc('my_role').then(({ data }) => setRole((data as string) ?? 'none'));
   }, [session]);
 
+  if (recovering) return <NewPassword onDone={endRecovery} sub="FRONT DESK" />;
   if (session === undefined || (session && role === null)) return <div className="boot">HOTEL MUSEO</div>;
   if (session && role === 'none') return <NoAccess />;
   return session ? <FrontApp /> : <Login sub="FRONT DESK" title="프런트 로그인" />;
