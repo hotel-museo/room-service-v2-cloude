@@ -191,3 +191,4 @@ end $$;
 revoke all on function public.att_admin_rotate_kiosk_key() from public, anon;
 grant execute on function public.att_admin_rotate_kiosk_key() to authenticated;
 -- att_punch: 허용 구간 cur-2 ~ cur+1 (DB에 적용됨)
+alter table public.att_staff add column if not exists base_hours text default '';

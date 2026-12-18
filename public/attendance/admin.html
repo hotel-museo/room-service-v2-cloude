@@ -144,6 +144,7 @@ dialog label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
   <label>사번<input id="fNo" required maxlength="20" placeholder="P001"></label>
   <label>이름<input id="fName" required maxlength="30"></label>
   <label>파트<input id="fDept" maxlength="30" placeholder="주말 오전"></label>
+  <label>기본 근무시간 (엑셀 표기)<input id="fBase" maxlength="30" placeholder="06:30 ~ 10:00"></label>
   <label id="pinL">PIN (숫자 4~6자리)<input id="fPin" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="수정 시 비우면 그대로"></label>
   <label>시급 (원)<input id="fWage" type="number" min="0" step="1"></label>
   <label>주휴수당<select id="fJuhu"><option value="sep">주휴 별도</option><option value="incl">주휴 포함 시급</option></select></label>
@@ -213,7 +214,7 @@ function payFor(s) {
 
 /* ---------- 불러오기 ---------- */
 async function loadStaff() {
-  staff = must(await sb.from('att_staff').select('id,emp_no,name,dept,wage,juhu_incl,phone,start_date,memo,active,pin_hash').order('emp_no'));
+  staff = must(await sb.from('att_staff').select('id,emp_no,name,dept,base_hours,wage,juhu_incl,phone,start_date,memo,active,pin_hash').order('emp_no'));
   staff.forEach((s) => { s.has_pin = !!s.pin_hash; delete s.pin_hash; });
   devices = new Set(must(await sb.from('att_devices').select('staff_id')).map((d) => d.staff_id));
 }
@@ -283,7 +284,7 @@ setInterval(() => { if (!$('#app').hidden && location.hash !== '#pay' && locatio
 function openEmp(id) {
   editing = id; const s = staff.find((x) => x.id === id) || {};
   $('#empT').textContent = id ? '직원 정보 수정' : '직원 추가';
-  $('#fNo').value = s.emp_no || ''; $('#fName').value = s.name || ''; $('#fDept').value = s.dept || '';
+  $('#fNo').value = s.emp_no || ''; $('#fName').value = s.name || ''; $('#fDept').value = s.dept || ''; $('#fBase').value = s.base_hours || '';
   $('#fPin').value = ''; $('#fPin').required = !id; $('#fPin').placeholder = id ? '바꿀 때만 입력' : '예: 1234';
   $('#fWage').value = s.wage || ''; $('#fJuhu').value = s.juhu_incl ? 'incl' : 'sep'; $('#fPhone').value = s.phone || '';
   $('#fStart').value = s.start_date || ''; $('#fMemo').value = s.memo || '';
@@ -296,7 +297,7 @@ $('#empF').onsubmit = async (e) => {
   e.preventDefault();
   const pin = $('#fPin').value.trim();
   if (pin && !/^[0-9]{4,6}$/.test(pin)) { toast('PIN은 숫자 4~6자리입니다'); return; }
-  const row = { emp_no: $('#fNo').value.trim().replace(/\s/g, ''), name: $('#fName').value.trim(), dept: $('#fDept').value.trim(), wage: Number($('#fWage').value) || 0, juhu_incl: $('#fJuhu').value === 'incl', phone: $('#fPhone').value.trim(), start_date: $('#fStart').value || null, memo: $('#fMemo').value.trim() };
+  const row = { emp_no: $('#fNo').value.trim().replace(/\s/g, ''), name: $('#fName').value.trim(), dept: $('#fDept').value.trim(), base_hours: $('#fBase').value.trim(), wage: Number($('#fWage').value) || 0, juhu_incl: $('#fJuhu').value === 'incl', phone: $('#fPhone').value.trim(), start_date: $('#fStart').value || null, memo: $('#fMemo').value.trim() };
   try {
     let id = editing;
     if (id) must(await sb.from('att_staff').update(row).eq('id', id));
@@ -368,137 +369,53 @@ $('#keyRot').onclick = (e) => twice(e.currentTarget, '정말 바꿀까요? 한 �
 });
 $('#logout').onclick =async () => { await sb.auth.signOut(); location.reload(); };
 
-/* ---------- 대표님 보고용 엑셀 (PT 근무일지 양식) ---------- */
+/* ---------- 대표님 보고용 엑셀: 원본 'PT 근무일지' 양식(pt-template.xlsx)에 값만 채움 ---------- */
 const XL_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
 const loadScript = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('엑셀 라이브러리를 불러오지 못했습니다')); document.head.appendChild(s); });
-const XF = '맑은 고딕', WON = '#,##0"원"';
-const thin = { style: 'thin', color: { argb: 'FF8C8C8C' } }, BOX = { top: thin, left: thin, bottom: thin, right: thin };
-const GRAY = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F2F2' } }, MINT = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2EFDA' } }, SUMF = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
-const colL = (n) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
-const colN = (s) => s.split('').reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0);
-const splitRef = (r) => { const m = /^([A-Z]+)(\d+)$/.exec(r); return [colN(m[1]), +m[2]]; };
-function xput(ws, ref, val, o = {}) {
-  const c = ws.getCell(ref); c.value = val === '' || val == null ? null : val;
-  c.font = { name: XF, size: o.size || 10, bold: !!o.bold, color: o.color ? { argb: o.color } : undefined };
-  c.alignment = { horizontal: o.h || 'center', vertical: 'middle', wrapText: true };
-  if (o.fill) c.fill = o.fill; if (o.fmt) c.numFmt = o.fmt; if (o.border !== false) c.border = BOX; return c;
-}
-function xmerge(ws, range, val, o = {}) {
-  ws.mergeCells(range); const [a, b] = range.split(':'); xput(ws, a, val, o);
-  if (o.border === false) return;
-  const [c1, r1] = splitRef(a), [c2, r2] = splitRef(b);
-  for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) { const x = ws.getCell(colL(c) + r); x.border = BOX; if (o.fill) x.fill = o.fill; }
-}
-const xf = (formula, result) => ({ formula, result });
-const dSerial = (y, m, d) => Date.UTC(y, m - 1, d) / 864e5 + 25569;
+const WDF = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+const wonS = (n) => Math.round(n || 0).toLocaleString('ko-KR') + '원';
+const hText = (h) => { const m = Math.round(h * 60); return Math.floor(m / 60) + '시간' + (m % 60 ? ' ' + (m % 60) + '분' : ''); };
 const tFrac = (t) => { const d = new Date(t); return (d.getHours() * 60 + d.getMinutes()) / 1440; };
-const xHours = (r) => { const m = Math.round(r); return Math.floor(m / 60) + '시간' + (m % 60 ? (m % 60) + '분' : ''); };
-const qn = (n) => "'" + n.replace(/'/g, "''") + "'";
-const SUMROWS = [28, 36, 44, 52, 60, 68];
-
-function buildWorkerSheet(wb, p, name, Y, M) {
-  const ws = wb.addWorksheet(name, { views: [{ showGridLines: false }], pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
-  [2, 12, 12, 13, 10, 10, 11, 13, 13, 24, 2, 16, 16].forEach((w, i) => (ws.getColumn(i + 1).width = w));
-  const s = p.s, incl = p.incl, tax = Number(prefs.tax || 0), brk = !!prefs.brk;
-  xmerge(ws, 'B1:I1', Y + ' ' + M + '월 PT 근무일지', { size: 16, bold: true, border: false }); ws.getRow(1).height = 32;
-  const L = { bold: true, fill: GRAY };
-  xput(ws, 'B3', '성  명', L); xput(ws, 'C3', s.name); xput(ws, 'D3', '기본 근무시간', L); xmerge(ws, 'E3:F3', ''); xput(ws, 'G3', '주민번호', L); xmerge(ws, 'H3:I3', '');
-  xput(ws, 'B4', '주 업무', L); xput(ws, 'C4', s.dept || ''); xput(ws, 'D4', '기본 시급 (원)', L); xmerge(ws, 'E4:F4', p.wage || 0, { fmt: WON }); xput(ws, 'G4', '은행명', L); xmerge(ws, 'H4:I4', '');
-  xput(ws, 'B5', '근무 시작일', L); xput(ws, 'C5', s.start_date ? s.start_date.replace(/-/g, '.') : '-'); xput(ws, 'D5', '주휴수당 포함', L);
-  xmerge(ws, 'E5:F5', incl ? '시급에 포함' : xf('ROUND(E4*1.2,0)', Math.round(p.wage * 1.2)), { fmt: WON }); xput(ws, 'G5', '계좌번호', L); xmerge(ws, 'H5:I5', '');
-  xput(ws, 'B6', '근무 종료일', L); xput(ws, 'C6', s.active ? '-' : '퇴사'); xput(ws, 'D6', '과세 유무', L); xmerge(ws, 'E6:F6', tax ? '유 (' + tax + '%)' : '무'); xput(ws, 'G6', '특이사항', L); xmerge(ws, 'H6:I6', s.memo || '', { h: 'left' });
-  xmerge(ws, 'B8:I10', (incl ? '주휴수당이 포함된 시간급 · 주휴수당은 따로 측정하지 않습니다' : '주휴수당 포함 조건 (주 15시간 이상, 월~일 기준)') + '\n출퇴근 시각은 30분 단위로 반올림한 인정 시각입니다' + (brk ? ' · 휴게시간 차감 적용' : ''), { fill: MINT, bold: true });
-  if (incl) {
-    xmerge(ws, 'B11:I11', '주휴수당이 포함된 시간급 (주휴수당 별도 계산 없음)', L);
-    [['B12:C12', '근무일수(일)'], ['D12:E12', '근무 시간(시간)'], ['F12:G12', '추가 근무시간(분)'], ['H12:I12', '근무시간(합계)']].forEach(([a, t]) => xmerge(ws, a, t, { fill: GRAY, size: 9 }));
-  } else {
-    xmerge(ws, 'B11:E11', '주휴수당 미포함', L); xmerge(ws, 'F11:I11', '주휴수당 포 함', L);
-    ['근무일수(일)', '근무 시간(시간)', '추가 근무시간(분)', '근무시간(합계)', '근무일수(일)', '근무 시간(시간)', '추가 근무시간(분)', '근무시간(합계)'].forEach((t, i) => xput(ws, colL(2 + i) + '12', t, { fill: GRAY, size: 9 }));
-  }
-  ws.getRow(12).height = 30; [15, 16, 17].forEach((r) => (ws.getRow(r).height = 16));
-  const n = new Date(Y, M, 0).getDate(), off = (new Date(Y, M - 1, 1).getDay() + 6) % 7, start = 1 - off;
-  const wk = [];
-  const gF = (r) => { const x = '((F' + r + '-E' + r + ')+(F' + r + '<E' + r + '))*24'; return 'IF(OR(ISBLANK(E' + r + '),ISBLANK(F' + r + ')),"",ROUND(' + x + (brk ? '-IF(' + x + '>=8,1,IF(' + x + '>=4,0.5,0))' : '') + ',2))'; };
-  xmerge(ws, 'B19:B20', '주 차', L); xmerge(ws, 'C19:D19', '날 짜', L); xmerge(ws, 'E19:F19', '기본 근무', L); xmerge(ws, 'G19:G20', '근무 시간', L);
-  xmerge(ws, 'H19:H20', '추가 근무시간\n(5분단위)', L); xmerge(ws, 'I19:I20', incl ? '주휴 수당\n(해당 없음)' : '주휴 수당 포함 ㈜', L); xmerge(ws, 'J19:J20', '비 고', L);
-  xput(ws, 'C20', '년 월 일', L); xput(ws, 'D20', '요 일', L); xput(ws, 'E20', '출 근', L); xput(ws, 'F20', '퇴 근', L);
-  for (let w = 0; w < 6; w++) {
-    const r0 = 21 + w * 8, rs = r0 + 7; let days = 0, hrsW = 0;
-    xmerge(ws, 'B' + r0 + ':B' + (r0 + 6), w + 1 + '주차', { bold: true });
+const WEEK0 = [21, 29, 37, 45, 53, 61];
+function fillSheet(ws, p, Y, M) {
+  const s = p.s, set = (ref, v) => { ws.getCell(ref).value = v === '' || v == null ? null : v; };
+  set('B1', Y + ' ' + M + '월 PT 근무일지');
+  set('C3', s.name); set('E3', s.base_hours || '');
+  set('C4', s.dept || ''); set('E4', p.wage ? wonS(p.wage) : '');
+  set('C5', s.start_date ? s.start_date.replace(/-/g, '.') : '-');
+  set('E5', p.wage ? wonS(p.incl ? p.wage : p.wage * 1.2) : '');
+  set('C6', s.active ? '-' : '퇴사'); set('E6', Number(prefs.tax || 0) ? '유' : '무'); set('H6', s.memo || '');
+  const n = new Date(Y, M, 0).getDate(), off = (new Date(Y, M - 1, 1).getDay() + 6) % 7, start = 1 - off, wk = [];
+  WEEK0.forEach((r0, w) => {
+    let days = 0, hrsW = 0;
     for (let k = 0; k < 7; k++) {
-      const row = r0 + k, day = start + w * 7 + k, dow = (k + 1) % 7;
-      ['C', 'D', 'E', 'F', 'G', 'H', 'J'].forEach((c) => xput(ws, c + row, ''));
+      const row = r0 + k, day = start + w * 7 + k;
       if (day < 1 || day > n) continue;
       const ds = viewMon + '-' + pad(day), r = rec(monLogs, s.id, ds);
-      xput(ws, 'C' + row, dSerial(Y, M, day), { fmt: 'yyyy.mm.dd' });
-      xput(ws, 'D' + row, WD[dow] + '요일', { color: dow === 0 ? 'FFC00000' : dow === 6 ? 'FF2F5597' : undefined });
-      if (r.ri) xput(ws, 'E' + row, tFrac(r.ri), { fmt: 'hh:mm' });
-      if (r.ro) xput(ws, 'F' + row, tFrac(r.ro), { fmt: 'hh:mm' });
-      const h = r.ri && r.ro ? +(r.mins / 60).toFixed(2) : '';
-      xput(ws, 'G' + row, xf(gF(row), h), { fmt: '0.0#' });
-      const note = []; if (r.edited) note.push('수정: ' + r.edited); if (r.lab === '미퇴근') note.push('퇴근 누락'); if (r.lab === '출근 누락') note.push('출근 누락');
-      if (note.length) xput(ws, 'J' + row, note.join(' / '), { h: 'left', size: 9 });
-      if (r.ri) days++; if (h) hrsW += h;
+      set('C' + row, new Date(Date.UTC(Y, M - 1, day)));
+      set('D' + row, WDF[new Date(Y, M - 1, day).getDay()]);
+      const dw = new Date(Y, M - 1, day).getDay(), dc = ws.getCell('D' + row);
+      if (dw === 0 || dw === 6) dc.font = { ...(dc.font || {}), color: { argb: dw === 0 ? 'FFFF0000' : 'FF0070C0' } };
+      if (r.ri) set('E' + row, tFrac(r.ri));
+      if (r.ro) set('F' + row, tFrac(r.ro));
+      if (r.ri) days++;
+      if (r.ri && r.ro) hrsW += (r.ro - r.ri) / 36e5;
     }
-    wk.push({ days, hrs: hrsW });
-    xmerge(ws, 'I' + r0 + ':I' + (r0 + 6), incl ? '' : xf('IF(F' + rs + '>=15,"포함","")', hrsW >= 15 ? '포함' : ''), { bold: true, color: 'FF00463C' });
-    const S = { fill: SUMF, bold: true };
-    xput(ws, 'B' + rs, '한 주 합계', S); xput(ws, 'C' + rs, '근무일 수', S); xput(ws, 'D' + rs, xf('COUNTA(E' + r0 + ':E' + (r0 + 6) + ')', days), S);
-    xput(ws, 'E' + rs, '근무시간', S); xput(ws, 'F' + rs, xf('SUM(G' + r0 + ':G' + (r0 + 6) + ')', +hrsW.toFixed(2)), { ...S, fmt: '0.0#' });
-    xput(ws, 'G' + rs, '추가근무시간', S); xput(ws, 'H' + rs, xf('SUM(H' + r0 + ':H' + (r0 + 6) + ')', 0), S); xput(ws, 'I' + rs, '', S); xput(ws, 'J' + rs, '', S);
-  }
-  const totD = wk.reduce((a, x) => a + x.days, 0), totH = +wk.reduce((a, x) => a + x.hrs, 0).toFixed(2);
-  const hText = 'INT(E15+G15/60)&"시간"&IF(MOD(ROUND(E15*60+G15,0),60)>0,MOD(ROUND(E15*60+G15,0),60)&"분","")';
-  xmerge(ws, 'B15:B17', '총 근무일수\n(일)', L); xmerge(ws, 'C15:C17', xf('SUM(' + SUMROWS.map((r) => 'D' + r).join(',') + ')', totD), { bold: true, size: 12 });
-  xmerge(ws, 'D15:D17', '기본 근무시간\n(시간)', L); xmerge(ws, 'E15:E17', xf('SUM(' + SUMROWS.map((r) => 'F' + r).join(',') + ')', totH), { bold: true, size: 12, fmt: '0.0#' });
-  xmerge(ws, 'F15:F17', '추가 근무시간\n(분)', L); xmerge(ws, 'G15:G17', xf('SUM(' + SUMROWS.map((r) => 'H' + r).join(',') + ')', 0), { bold: true, size: 12 });
-  xmerge(ws, 'H15:H17', '합 계', L); xmerge(ws, 'I15:I17', xf(hText, xHours(totH * 60)), { bold: true, size: 12, color: 'FF00463C' });
-  const cond = (op, col) => SUMROWS.map((r) => '(F' + r + op + '15)*' + col + r).join('+');
-  const txt = (c) => 'INT(' + c + ')&"시간"&IF(MOD(ROUND(' + c + '*60,0),60)>0,MOD(ROUND(' + c + '*60,0),60)&"분","")';
-  if (incl) {
-    xmerge(ws, 'B13:C13', xf('C15', totD)); xmerge(ws, 'D13:E13', xf('E15', totH), { fmt: '0.0#' }); xmerge(ws, 'F13:G13', xf('G15', 0)); xmerge(ws, 'H13:I13', xf('I15', xHours(totH * 60)));
-  } else {
-    const lo = wk.filter((x) => x.hrs < 15), hi = wk.filter((x) => x.hrs >= 15), sm = (a, k) => +a.reduce((q, x) => q + x[k], 0).toFixed(2);
-    xput(ws, 'B13', xf(cond('<', 'D'), sm(lo, 'days'))); xput(ws, 'C13', xf(cond('<', 'F'), sm(lo, 'hrs')), { fmt: '0.0#' }); xput(ws, 'D13', xf(cond('<', 'H'), 0)); xput(ws, 'E13', xf(txt('C13'), xHours(sm(lo, 'hrs') * 60)));
-    xput(ws, 'F13', xf(cond('>=', 'D'), sm(hi, 'days'))); xput(ws, 'G13', xf(cond('>=', 'F'), sm(hi, 'hrs')), { fmt: '0.0#' }); xput(ws, 'H13', xf(cond('>=', 'H'), 0)); xput(ws, 'I13', xf(txt('G13'), xHours(sm(hi, 'hrs') * 60)));
-  }
-  const P = { h: 'left', fill: GRAY, bold: true }, Vv = { h: 'right', fmt: WON };
-  xmerge(ws, 'L3:M3', '급여 계산 (참고)', { bold: true, fill: MINT });
-  xput(ws, 'L4', '시급', P); xput(ws, 'M4', xf('E4', p.wage), Vv);
-  xput(ws, 'L5', '주휴 방식', P); xput(ws, 'M5', incl ? '시급에 포함' : '주 15시간↑ 별도', { h: 'right' });
-  xput(ws, 'L6', '인정 근무시간', P); xput(ws, 'M6', xf('E15+G15/60', totH), { h: 'right', fmt: '0.0#"시간"' });
-  xput(ws, 'L7', '기본급', P); xput(ws, 'M7', xf('ROUND(M6*M4,0)', p.base), Vv);
-  xput(ws, 'L8', '주휴수당', P); xput(ws, 'M8', incl ? '해당 없음' : xf('ROUND((' + SUMROWS.map((r) => 'IF(F' + r + '>=15,MIN(F' + r + ',40)/40*8,0)').join('+') + ')*M4,0)', p.juhu), Vv);
-  xput(ws, 'L9', '세전 합계', P); xput(ws, 'M9', xf('M7+N(M8)', p.gross), { ...Vv, bold: true });
-  xput(ws, 'L10', '공제 (' + (tax ? tax + '%' : '없음') + ')', P); xput(ws, 'M10', xf('ROUNDDOWN(M9*' + tax + '/100/10,0)*10', p.tax), Vv);
-  xput(ws, 'L11', '실지급', P); xput(ws, 'M11', xf('M9-M10', p.net), { ...Vv, bold: true, color: 'FF00463C' });
-  xput(ws, 'L12', '최저임금 점검', P); xput(ws, 'M12', p.wage ? (p.under ? '미달 (' + won(p.wage) + ')' : '이상 없음') : '시급 미입력', { h: 'right', color: p.under || !p.wage ? 'FFC00000' : undefined });
-  ws.pageSetup.printArea = 'B1:J68';
-}
-function buildSummary(ws, items, Y, M) {
-  [2, 12, 12, 9, 12, 12, 14, 13, 13, 14, 12, 14, 22].forEach((w, i) => (ws.getColumn(i + 1).width = w));
-  xmerge(ws, 'B1:M1', Y + '년 ' + M + '월 PT 근무 및 급여 요약', { size: 16, bold: true, border: false }); ws.getRow(1).height = 32;
-  xmerge(ws, 'B2:M2', '작성일 ' + ymd(new Date()) + ' · 작성자 보테가 홀 팀장 조장현 · 출퇴근 시각 30분 단위 반올림 · 주휴수당은 주 15시간 이상(월~일)' + (prefs.brk ? ' · 휴게시간 차감' : ''), { border: false, size: 9, h: 'left' });
-  ['이름', '주 업무', '근무일수', '인정 근무시간', '시급', '주휴 방식', '기본급', '주휴수당', '세전 합계', '공제', '실지급', '비고'].forEach((t, i) => xput(ws, colL(2 + i) + '4', t, { bold: true, fill: GRAY }));
-  items.forEach(({ p, name }, i) => {
-    const r = 5 + i, q = qn(name);
-    xput(ws, 'B' + r, p.s.name, { bold: true }); xput(ws, 'C' + r, p.s.dept || '');
-    xput(ws, 'D' + r, xf(q + '!C15', p.workDays), { fmt: '0"일"' });
-    xput(ws, 'E' + r, xf(q + '!M6', +(p.mins / 60).toFixed(2)), { fmt: '0.0#"시간"' });
-    xput(ws, 'F' + r, xf(q + '!M4', p.wage), { fmt: WON, h: 'right' });
-    xput(ws, 'G' + r, p.incl ? '시급에 포함' : '별도');
-    [['H', 'M7', p.base], ['I', 'M8', p.incl ? '해당 없음' : p.juhu], ['J', 'M9', p.gross], ['K', 'M10', p.tax], ['L', 'M11', p.net]].forEach(([c, ref, v]) => xput(ws, c + r, xf(q + '!' + ref, v), { fmt: WON, h: 'right', bold: c === 'L' }));
-    xput(ws, 'M' + r, xf(q + '!M12', p.wage ? (p.under ? '미달 (' + won(p.wage) + ')' : '이상 없음') : '시급 미입력'), { size: 9 });
+    wk.push({ days, hrs: +hrsW.toFixed(2) });
+    const on = !p.incl && hrsW >= 15;
+    set('I' + r0, on ? '포함' : '');
+    for (let k = 0; k < 7; k++) ws.getCell('I' + (r0 + k)).fill = on ? { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } } : { type: 'pattern', pattern: 'none' };
   });
-  const t = 5 + items.length, a = 5, b = t - 1, T = { bold: true, fill: SUMF };
-  xput(ws, 'B' + t, '합계', T); xput(ws, 'C' + t, '', T);
-  xput(ws, 'D' + t, xf('SUM(D' + a + ':D' + b + ')', items.reduce((q, x) => q + x.p.workDays, 0)), { ...T, fmt: '0"일"' });
-  xput(ws, 'E' + t, xf('SUM(E' + a + ':E' + b + ')', +items.reduce((q, x) => q + x.p.mins / 60, 0).toFixed(2)), { ...T, fmt: '0.0#"시간"' });
-  xput(ws, 'F' + t, '', T); xput(ws, 'G' + t, '', T);
-  ['H', 'I', 'J', 'K', 'L'].forEach((c, i) => { const k = ['base', 'juhu', 'gross', 'tax', 'net'][i]; xput(ws, c + t, xf('SUM(' + c + a + ':' + c + b + ')', items.reduce((q, x) => q + x.p[k], 0)), { ...T, fmt: WON, h: 'right' }); });
-  xput(ws, 'M' + t, '', T);
-  xmerge(ws, 'B' + (t + 2) + ':M' + (t + 2), '※ 주민번호·은행·계좌는 프로그램에 저장하지 않으므로 각 시트에서 비워 두었습니다. 필요하면 직접 입력하세요.', { border: false, size: 9, h: 'left' });
-  ws.pageSetup = { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+  const lo = wk.filter((x) => x.hrs < 15), hi = wk.filter((x) => x.hrs >= 15), sm = (a, k) => +a.reduce((q, x) => q + x[k], 0).toFixed(2);
+  if (p.incl) {
+    set('D13', '-'); set('F13', '주휴수당이 포함된 시간급');
+    const fc = ws.getCell('F13'); fc.font = { ...(fc.font || {}), color: { argb: 'FFFF0000' } };
+  } else {
+    set('B13', sm(lo, 'days')); set('C13', sm(lo, 'hrs')); set('D13', '-'); set('E13', hText(sm(lo, 'hrs')));
+    set('F13', sm(hi, 'days')); set('G13', sm(hi, 'hrs')); set('H13', '-');
+  }
+  ws.getCell('G15').value = { formula: 'SUM(H28,H36,H44,H52,H60,H68)' };
+  set('I15', hText(sm(wk, 'hrs')));
 }
 async function makeReport() {
   if (typeof ExcelJS === 'undefined') await loadScript(XL_SRC);
@@ -506,14 +423,24 @@ async function makeReport() {
   const [Y, M] = viewMon.split('-').map(Number);
   const list = staff.slice().sort((a, b) => a.emp_no.localeCompare(b.emp_no)).map(payFor).filter((p) => p.per.some((x) => x.r.any));
   if (!list.length) throw new Error(Y + '년 ' + M + '월에는 출퇴근 기록이 없습니다');
-  const wb = new ExcelJS.Workbook(); wb.creator = '보테가 PT 출퇴근'; wb.created = new Date(); wb.calcProperties.fullCalcOnLoad = true;
-  const sum = wb.addWorksheet('요약', { views: [{ showGridLines: false }] });
-  const used = new Set(['요약']);
-  const items = list.map((p) => { let nm = (p.s.name + ' ' + (p.s.dept || '')).trim().replace(/[\[\]:*?\/\\']/g, '').slice(0, 28) || p.s.emp_no, b = nm, i = 2; while (used.has(nm)) nm = b + ' ' + i++; used.add(nm); return { p, name: nm }; });
-  items.forEach((it) => buildWorkerSheet(wb, it.p, it.name, Y, M));
-  buildSummary(sum, items, Y, M);
+  const res = await fetch('pt-template.xlsx', { cache: 'no-cache' });
+  if (!res.ok) throw new Error('엑셀 양식을 불러오지 못했습니다');
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await res.arrayBuffer());
+  const tpl = wb.getWorksheet('TEMPLATE'), used = new Set(wb.worksheets.map((w) => w.name));
+  for (const p of list) {
+    let nm = (p.s.name + ' ' + (p.s.dept || '')).trim().replace(/[\[\]:*?\/\\']/g, '').slice(0, 28) || p.s.emp_no, b0 = nm, i = 2;
+    while (used.has(nm)) nm = b0 + ' ' + i++;
+    used.add(nm);
+    const ws = wb.addWorksheet(nm), m = JSON.parse(JSON.stringify(tpl.model));
+    m.name = nm; m.id = ws.id; m.orderNo = ws.orderNo; ws.model = m;
+    (m.merges || []).forEach((r) => { try { ws.mergeCells(r); } catch {} });
+    ws.pageSetup.printArea = 'A1:J69';
+    fillSheet(ws, p, Y, M);
+  }
+  wb.removeWorksheet(tpl.id);
+  wb.calcProperties.fullCalcOnLoad = true;
   const buf = await wb.xlsx.writeBuffer();
-  return { blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), filename: Y + '년 ' + pad(M) + '월 PT 근무시간.xlsx' };
+  return { blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), filename: Y + '년_' + pad(M) + '월_PT_근무시간.xlsx' };
 }
 $('#xlsxBtn').onclick = async (e) => {
   const b = e.currentTarget, t = b.textContent; b.disabled = true; b.textContent = '엑셀 만드는 중…';
