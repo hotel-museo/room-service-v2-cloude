@@ -391,6 +391,27 @@ $('#logout').onclick =async () => { await sb.auth.signOut(); location.reload(); 
 
 /* ---------- 대표님 보고용 엑셀: 원본 'PT 근무일지' 양식(pt-template.xlsx)에 값만 채움 ---------- */
 const XL_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+const ZIP_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+// ExcelJS가 쓴 파일을 엑셀이 읽을 수 있게 바로잡습니다 (엑셀 '복구' 오류 방지)
+//  1) <sheetPr> 안 순서: outlinePr → pageSetUpPr  2) '텍스트 포함' 조건부서식에 operator·text 복원  3) 인쇄영역 주소 $ 보정
+async function fixXlsx(buf) {
+  if (typeof JSZip === 'undefined') await loadScript(ZIP_SRC);
+  const zip = await JSZip.loadAsync(buf);
+  for (const name of Object.keys(zip.files).filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))) {
+    let x = await zip.file(name).async('string');
+    x = x.replace(/<sheetPr([^>]*)>(.*?)<\/sheetPr>/, (all, attr, inner) => {
+      const pick = (tag) => (inner.match(new RegExp('<' + tag + '\\b[^>]*/>')) || [''])[0];
+      return '<sheetPr' + attr + '>' + pick('tabColor') + pick('outlinePr') + pick('pageSetUpPr') + '</sheetPr>';
+    });
+    x = x.replace(/<cfRule type="containsText"([^>]*)><formula>NOT\(ISERROR\(SEARCH\(&quot;(.*?)&quot;/g, (all, attr, txt) =>
+      (/operator=/.test(attr) ? all : '<cfRule type="containsText"' + attr + ' operator="containsText" text="' + txt + '"><formula>NOT(ISERROR(SEARCH(&quot;' + txt + '&quot;'));
+    zip.file(name, x);
+  }
+  let w = await zip.file('xl/workbook.xml').async('string');
+  w = w.replace(/!\$([A-Z]+)(\d+):\$([A-Z]+)(\d+)</g, '!$$$1$$$2:$$$3$$$4<');
+  zip.file('xl/workbook.xml', w);
+  return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+}
 const loadScript = (src) => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('엑셀 라이브러리를 불러오지 못했습니다')); document.head.appendChild(s); });
 const WDF = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 const wonS = (n) => Math.round(n || 0).toLocaleString('ko-KR') + '원';
@@ -460,7 +481,7 @@ async function makeReport() {
   }
   wb.removeWorksheet(tpl.id);
   wb.calcProperties.fullCalcOnLoad = true;
-  const buf = await wb.xlsx.writeBuffer();
+  const buf = await fixXlsx(await wb.xlsx.writeBuffer());
   return { blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), filename: Y + '년_' + pad(M) + '월_PT_근무시간.xlsx' };
 }
 $('#xlsxBtn').onclick = async (e) => {
