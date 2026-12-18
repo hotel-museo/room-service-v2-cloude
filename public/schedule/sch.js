@@ -1,0 +1,265 @@
+// 보테가 근무 스케줄: 화면(앱)과 Supabase를 잇는 연결부
+// 공개 키는 브라우저에 노출되도록 설계된 키예요. 데이터 보호는 DB 함수와 RLS가 맡아요.
+(() => {
+  const URL_ = 'https://yookspgooyewhnkobckw.supabase.co';
+  const KEY =
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inlvb2tzcGdvb3lld2hua29iY2t3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYzNDc2MTYsImV4cCI6MjEwMTkyMzYxNn0.CO6lAn0LpXpA3lBvBEgTgnhes68PDoUVolU5z0f9zYM';
+  const MODE = window.SCH_MODE === 'admin' ? 'admin' : 'staff';
+  const TK = 'sch_token';
+  const $ = (s) => document.querySelector(s);
+  const clone = (o) => (o == null ? o : JSON.parse(JSON.stringify(o)));
+  let ready;
+  const readyP = new Promise((r) => (ready = r));
+  const NS = {};
+
+  async function rpc(fn, args) {
+    const r = await fetch(URL_ + '/rest/v1/rpc/' + fn, {
+      method: 'POST',
+      headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(args || {}),
+    });
+    if (!r.ok) throw new Error('서버 오류 (' + r.status + ')');
+    return r.json();
+  }
+
+  /* ---------- 문서 저장소: 화면 쪽에서는 예전과 같은 doc/collection 모양으로 보여요 ---------- */
+  function makeStore() {
+    const docs = new Map();
+    const subs = new Set();
+    let extra = (path, v) => v;
+    const val = (path) => extra(path, docs.has(path) ? docs.get(path) : null);
+    const snap = (id, data) => ({
+      id, exists: data != null, data: () => (data == null ? undefined : clone(data)),
+      metadata: { fromCache: false, hasPendingWrites: false },
+    });
+    const colList = (col) => [...docs.keys()].filter((p) => p.startsWith(col + '/') && p.indexOf('/', col.length + 1) < 0).sort()
+      .map((p) => [p.slice(col.length + 1), val(p)]);
+    function fire(s, force) {
+      const v = s.kind === 'doc' ? val(s.path) : colList(s.path);
+      const key = JSON.stringify(v);
+      if (!force && key === s.last) return;
+      s.last = key;
+      try {
+        if (s.kind === 'doc') s.cb(snap(s.path.split('/').pop(), v));
+        else { const ds = v.map(([id, d]) => snap(id, d)); s.cb({ docs: ds, size: ds.length, empty: !ds.length, docChanges: () => [], metadata: { fromCache: false, hasPendingWrites: false } }); }
+      } catch (e) { console.error(e); }
+    }
+    return {
+      docs, subs, val, snap,
+      setExtra(fn) { extra = fn; },
+      notify() { subs.forEach((s) => fire(s)); },
+      touch(path) { subs.forEach((s) => { if (s.path === path) s.last = null; }); subs.forEach((s) => fire(s)); },
+      sub(kind, path, cb, loaded) { const s = { kind, path, cb, last: null }; subs.add(s); if (loaded()) setTimeout(() => fire(s, true)); return () => subs.delete(s); },
+      fireNew(s) { fire(s, true); },
+    };
+  }
+
+  const linksOf = (cfg) => Object.fromEntries(((cfg && cfg.staff) || []).map((p) => [p.id, p.id]));
+
+  /* ---------- 직원 휴대폰 ---------- */
+  function staffDb(token, first) {
+    const st = makeStore();
+    const months = new Set();
+    let sid = first.sid, loadedOnce = false, timer = null, wv = 0, writing = 0;
+    st.setExtra((path, v) => (path === 'acl/main' ? { perms: (v && v.perms) || {}, links: linksOf(st.docs.get('config/main')) } : v));
+    function apply(r) {
+      st.docs.set('config/main', r.config || null);
+      st.docs.set('acl/main', { perms: r.perms || {} });
+      for (const m of months) st.docs.set('months/' + m, (r.months && r.months[m]) || null);
+      st.docs.set('reqs/' + sid, r.req || null);
+      st.docs.set('appr/' + sid, r.appr || null);
+      loadedOnce = true;
+      st.notify();
+    }
+    let q = Promise.resolve(), queued = false;
+    function load() {
+      if (queued) return q;
+      queued = true;
+      q = q.then(async () => {
+        queued = false;
+        try {
+          const w0 = wv;
+          const r = await rpc('sch_load', { p_token: token, p_months: [...months].slice(-6) });
+          if (!r.ok) { localStorage.removeItem(TK); location.reload(); return; }
+          if (w0 !== wv || writing) { setTimeout(load, 300); return; }
+          apply(r);
+        } catch (e) { /* 연결이 잠깐 끊겨도 다음에 다시 불러와요 */ }
+      });
+      return q;
+    }
+    function schedule() { clearTimeout(timer); timer = setTimeout(async () => { await load(); schedule(); }, 30000); }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+    addEventListener('focus', () => load());
+    apply(first); schedule();
+    const own = () => 'reqs/' + sid;
+    async function save(data) {
+      writing++; wv++;
+      try {
+        const r = await rpc('sch_save', { p_token: token, p_doc: data });
+        if (!r.ok) throw new Error(r.error === 'no_device' ? '등록이 해제됐어요' : '저장하지 못했어요');
+        st.docs.set(own(), r.req); st.notify();
+        setTimeout(() => st.touch(own()), 50);
+      } finally { writing--; wv++; }
+    }
+    const deny = () => Promise.reject(new Error('권한이 없어요'));
+    function doc(path) {
+      const isMonth = path.startsWith('months/');
+      const track = () => { const m = path.slice(7); if (isMonth && !months.has(m)) { months.add(m); return true; } return false; };
+      return {
+        path, id: path.split('/').pop(),
+        async get() { if (track()) await load(); return st.snap(path.split('/').pop(), st.val(path)); },
+        onSnapshot(cb) { const fresh = track(); const un = st.sub('doc', path, cb, () => loadedOnce && !fresh); if (fresh) load(); return un; },
+        set(data) { return path === own() ? save(clone(data)) : deny(); },
+        update(part) { return path === own() ? save({ ...(clone(st.docs.get(own())) || {}), ...clone(part) }) : deny(); },
+        delete: deny,
+      };
+    }
+    function collection(path) {
+      return { path, onSnapshot(cb) { return st.sub('col', path, cb, () => loadedOnce); }, get: async () => ({ docs: [] }), doc: (id) => doc(path + '/' + id) };
+    }
+    NS.db = { doc, collection };
+    NS.user = { id: async () => sid, isOwner: async () => false, isAdmin: async () => false, canEdit: async () => false, profiles: async () => ({}) };
+  }
+
+  /* ---------- 관리자 ---------- */
+  function adminDb(sb, me) {
+    const st = makeStore();
+    let loadedOnce = false, timer = null, wv = 0, writing = 0;
+    st.setExtra((path, v) => (path === 'acl/main' ? { perms: (v && v.perms) || {}, links: linksOf(st.docs.get('config/main')) } : v));
+    const must = (r) => { if (r.error) throw new Error(r.error.message); return r.data; };
+    let q = Promise.resolve(), queued = false;
+    function load() {
+      if (queued) return q;
+      queued = true;
+      q = q.then(async () => {
+        queued = false;
+        try {
+          const w0 = wv;
+          const rows = must(await sb.from('sch_docs').select('path,data'));
+          if (w0 !== wv || writing) { setTimeout(load, 300); return; }
+          st.docs.clear();
+          rows.forEach((x) => st.docs.set(x.path, x.data));
+          loadedOnce = true; st.notify();
+        } catch (e) { console.error(e); }
+      });
+      return q;
+    }
+    function schedule() { clearTimeout(timer); timer = setTimeout(async () => { await load(); schedule(); }, 15000); }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+    addEventListener('focus', () => load());
+    async function put(path, data) {
+      writing++; wv++;
+      try {
+        must(await sb.from('sch_docs').upsert({ path, data }, { onConflict: 'path' }));
+        st.docs.set(path, data); st.notify();
+      } finally { writing--; wv++; }
+    }
+    function doc(path) {
+      return {
+        path, id: path.split('/').pop(),
+        async get() { if (!loadedOnce) await load(); return st.snap(path.split('/').pop(), st.val(path)); },
+        onSnapshot(cb) { return st.sub('doc', path, cb, () => loadedOnce); },
+        set(data) { return put(path, clone(data)); },
+        async update(part) {
+          const cur = st.docs.get(path);
+          if (cur == null) throw new Error('없는 문서예요');
+          return put(path, { ...clone(cur), ...clone(part) });
+        },
+        async delete() { must(await sb.from('sch_docs').delete().eq('path', path)); st.docs.delete(path); st.notify(); },
+      };
+    }
+    function collection(path) {
+      return { path, onSnapshot(cb) { return st.sub('col', path, cb, () => loadedOnce); }, get: async () => ({ docs: [] }), doc: (id) => doc(path + '/' + id) };
+    }
+    NS.db = { doc, collection };
+    NS.user = { id: async () => me.staff_id || 'admin', isOwner: async () => !!me.owner, isAdmin: async () => true, canEdit: async () => true, profiles: async () => ({}) };
+    window.SCHX = {
+      newCode: async (sid) => must(await sb.rpc('sch_admin_new_code', { p_staff: sid })),
+      unregister: async (sid) => must(await sb.rpc('sch_admin_unregister', { p_staff: sid })),
+      devices: async () => must(await sb.from('sch_devices').select('staff_id,created_at,last_used')),
+    };
+    load().then(schedule);
+  }
+
+  /* ---------- 엑셀 내려받기 ---------- */
+  NS.downloads = {
+    async save({ filename, data }) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(data); a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    },
+  };
+
+  window.claude = { use: async (name) => { await readyP; return NS[name] || null; } };
+
+  /* ---------- 들어가기 (직원 등록 / 관리자 로그인) ---------- */
+  const gate = () => $('#sch-gate');
+  function showGate(html) { const g = gate(); g.innerHTML = html; g.hidden = false; }
+  function hideGate() { gate().hidden = true; }
+
+  async function staffStart() {
+    const tok = localStorage.getItem(TK);
+    if (tok) {
+      try {
+        const r = await rpc('sch_load', { p_token: tok, p_months: [] });
+        if (r.ok) { staffDb(tok, r); hideGate(); ready(); return; }
+        localStorage.removeItem(TK);
+      } catch (e) {
+        showGate('<div class="g-card"><h1>연결할 수 없어요</h1><p>인터넷 연결을 확인하고 다시 열어 주세요.</p><button id="g-retry">다시 시도</button></div>');
+        $('#g-retry').onclick = () => location.reload();
+        return;
+      }
+    }
+    showGate('<form class="g-card" id="g-reg" autocomplete="off"><h1>처음 한 번만 등록해요</h1><p>관리자에게 받은 <b>등록 코드 8자리</b>를 넣으면 이 휴대폰이 등록돼요. 다음부터는 링크만 열면 바로 내 근무가 보여요.</p>' +
+      '<label>등록 코드<input id="g-code" required autocapitalize="characters" autocomplete="one-time-code" maxlength="9" placeholder="예: ABCD-2345"></label>' +
+      '<p class="g-err" id="g-err"></p><button type="submit" id="g-btn">등록하기</button><p class="g-mut">코드는 10분 동안 한 번만 쓸 수 있어요. 휴대폰을 바꾸면 관리자에게 새 코드를 받으세요.</p></form>');
+    $('#g-code').addEventListener('input', (e) => {
+      const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+      e.target.value = v.length > 4 ? v.slice(0, 4) + '-' + v.slice(4) : v;
+    });
+    $('#g-reg').onsubmit = async (e) => {
+      e.preventDefault();
+      const b = $('#g-btn'); b.disabled = true; $('#g-err').textContent = '';
+      try {
+        const r = await rpc('sch_register', { p_code: $('#g-code').value });
+        if (!r.ok) { $('#g-err').textContent = r.error === 'no_staff' ? '직원 명단에 없는 코드예요. 관리자에게 물어봐 주세요.' : '코드가 맞지 않거나 시간이 지났어요. 관리자에게 새 코드를 받아 주세요.'; return; }
+        localStorage.setItem(TK, r.token);
+        location.reload();
+      } catch (x) { $('#g-err').textContent = '연결 실패: 인터넷을 확인해 주세요.'; }
+      finally { b.disabled = false; }
+    };
+  }
+
+  async function adminStart() {
+    const sb = window.supabase.createClient(URL_, KEY, { auth: { storageKey: 'sch_admin_auth', persistSession: true } });
+    const loginForm = (msg) => {
+      showGate('<form class="g-card" id="g-login"><h1>관리자 로그인</h1><p>보테가 관리자 계정으로 들어와요.</p>' +
+        '<label>이메일<input type="email" id="g-email" required autocomplete="username"></label>' +
+        '<label>비밀번호<input type="password" id="g-pw" required autocomplete="current-password"></label>' +
+        '<p class="g-err" id="g-err">' + (msg || '') + '</p><button type="submit" id="g-btn">로그인</button></form>');
+      $('#g-login').onsubmit = async (e) => {
+        e.preventDefault(); const b = $('#g-btn'); b.disabled = true; $('#g-err').textContent = '';
+        const { error } = await sb.auth.signInWithPassword({ email: $('#g-email').value.trim(), password: $('#g-pw').value });
+        b.disabled = false;
+        if (error) { $('#g-err').textContent = '로그인 실패: 이메일 또는 비밀번호를 확인해 주세요.'; return; }
+        check();
+      };
+    };
+    async function check() {
+      const { data } = await sb.auth.getSession();
+      if (!data.session) { loginForm(); return; }
+      const r = await sb.rpc('sch_me_admin');
+      if (r.error || !r.data || !r.data.admin) { await sb.auth.signOut(); loginForm('근무 스케줄 관리자로 등록된 계정이 아니에요.'); return; }
+      adminDb(sb, r.data);
+      const lo = document.createElement('button');
+      lo.className = 'btn ghost'; lo.textContent = '로그아웃'; lo.onclick = async () => { await sb.auth.signOut(); location.reload(); };
+      document.querySelector('header .acts')?.appendChild(lo);
+      hideGate(); ready();
+    }
+    check();
+  }
+
+  const go = () => (MODE === 'admin' ? adminStart() : staffStart());
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+})();
