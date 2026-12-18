@@ -452,7 +452,8 @@ async function makeReport() {
     while (used.has(nm)) nm = b0 + ' ' + i++;
     used.add(nm);
     const ws = wb.addWorksheet(nm), m = JSON.parse(JSON.stringify(tpl.model));
-    m.name = nm; m.id = ws.id; m.orderNo = ws.orderNo; ws.model = m;
+    m.name = nm; m.id = ws.id; m.orderNo = ws.orderNo; m.dataValidations = {}; ws.model = m;
+    ws.dataValidations.model = {}; // 복제 시 J열 드롭다운 범위가 겹쳐 엑셀 오류가 나므로 제거 (보고서엔 필요 없음)
     (m.merges || []).forEach((r) => { try { ws.mergeCells(r); } catch {} });
     ws.pageSetup.printArea = 'A1:J69';
     fillSheet(ws, p, Y, M);
