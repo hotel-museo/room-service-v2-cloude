@@ -66,6 +66,25 @@ dialog label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
   <input type="password" id="lPw" placeholder="비밀번호" required autocomplete="current-password">
   <p class="sub" id="lErr" style="color:#c0392b;margin:0"></p>
   <button class="pri" type="submit">로그인</button>
+  <button type="button" id="toReset" style="background:none;border:0;color:var(--mut);text-decoration:underline">비밀번호를 잊으셨나요?</button>
+</form>
+
+<form class="login card" id="resetF" hidden autocomplete="off">
+  <h2>비밀번호 재설정</h2>
+  <p class="lead" style="margin:0">관리자 계정 이메일을 넣으면 <b>재설정 링크</b>가 메일로 갑니다. 메일의 링크를 누르면 이 화면에서 새 비밀번호를 정할 수 있어요.</p>
+  <input type="email" id="rEmail" placeholder="관리자 이메일" required autocomplete="username">
+  <p class="sub" id="rMsg" style="margin:0"></p>
+  <button class="pri" type="submit" id="rBtn">재설정 메일 보내기</button>
+  <button type="button" id="backLogin">← 로그인으로</button>
+</form>
+
+<form class="login card" id="newPwF" hidden autocomplete="off">
+  <h2>새 비밀번호 정하기</h2>
+  <p class="lead" style="margin:0">바꾸면 <b>룸서비스 관리자 화면·PC 주문 앱도 새 비밀번호로</b> 다시 로그인해야 합니다.</p>
+  <input type="password" id="nPw1" placeholder="새 비밀번호 (8자 이상)" minlength="8" required autocomplete="new-password">
+  <input type="password" id="nPw2" placeholder="새 비밀번호 확인" minlength="8" required autocomplete="new-password">
+  <p class="sub" id="nMsg" style="margin:0;color:#c0392b"></p>
+  <button class="pri" type="submit">비밀번호 바꾸기</button>
 </form>
 
 <div id="app" hidden>
@@ -269,6 +288,7 @@ async function renderSet() {
 /* ---------- 라우팅 ---------- */
 const V = ['rec', 'pay', 'staff', 'set'];
 function route() {
+  if ($('#app').hidden) return;
   const v = V.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'rec';
   V.forEach((k) => ($('#v-' + k).hidden = k !== v));
   document.querySelectorAll('nav a').forEach((a) => a.dataset.v === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -450,6 +470,27 @@ $('#xlsxBtn').onclick = async (e) => {
 };
 
 /* ---------- 로그인 ---------- */
+const show1 = (id) => ['#loginF', '#resetF', '#newPwF'].forEach((x) => ($(x).hidden = x !== id));
+const isRecovery = /type=recovery/.test(location.hash);
+if (/error_description=/.test(location.hash)) { $('#lErr').textContent = '재설정 링크가 만료되었거나 이미 사용되었습니다. 재설정 메일을 다시 받아 주세요.'; history.replaceState(null, '', location.pathname); }
+$('#toReset').onclick = () => { $('#rEmail').value = $('#lEmail').value; $('#rMsg').textContent = ''; show1('#resetF'); };
+$('#backLogin').onclick = () => show1('#loginF');
+$('#resetF').onsubmit = async (e) => {
+  e.preventDefault(); const b = $('#rBtn'); b.disabled = true;
+  const { error } = await sb.auth.resetPasswordForEmail($('#rEmail').value.trim(), { redirectTo: location.origin + location.pathname });
+  b.disabled = false;
+  $('#rMsg').style.color = error ? '#c0392b' : 'var(--g)';
+  $('#rMsg').textContent = error ? (/rate|seconds|limit/i.test(error.message) ? '메일을 너무 자주 보냈습니다. 잠시 뒤 다시 시도하세요.' : '보내지 못했습니다: ' + error.message) : '메일을 보냈습니다. 받은편지함(스팸함 포함)의 링크를 눌러 주세요.';
+};
+sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') { $('#app').hidden = true; show1('#newPwF'); } });
+$('#newPwF').onsubmit = async (e) => {
+  e.preventDefault(); const a1 = $('#nPw1').value, a2 = $('#nPw2').value;
+  if (a1 !== a2) { $('#nMsg').textContent = '두 비밀번호가 다릅니다.'; return; }
+  const { error } = await sb.auth.updateUser({ password: a1 });
+  if (error) { $('#nMsg').textContent = '바꾸지 못했습니다: ' + error.message; return; }
+  $('#nPw1').value = $('#nPw2').value = ''; history.replaceState(null, '', location.pathname);
+  toast('비밀번호를 바꿨습니다'); $('#newPwF').hidden = true; boot();
+};
 $('#loginF').onsubmit = async (e) => {
   e.preventDefault(); $('#lErr').textContent = '';
   const { error } = await sb.auth.signInWithPassword({ email: $('#lEmail').value.trim(), password: $('#lPw').value });
@@ -458,6 +499,7 @@ $('#loginF').onsubmit = async (e) => {
 };
 async function boot() {
   const { data } = await sb.auth.getSession();
+  if (isRecovery && !$('#newPwF').dataset.done) { $('#newPwF').dataset.done = 1; $('#app').hidden = true; show1('#newPwF'); if (!data.session) $('#nMsg').textContent = '링크가 만료됐을 수 있습니다. 재설정 메일을 다시 받아 주세요.'; return; }
   if (!data.session) { $('#loginF').hidden = false; $('#app').hidden = true; return; }
   try {
     const role = must(await sb.rpc('my_role'));
