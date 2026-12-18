@@ -92,6 +92,11 @@ async function punch() {
       result('bad', 'QR이 만료됐어요', '', '', 'PC 화면의 QR을 다시 찍어 주세요. (QR은 30초마다 바뀝니다)'); return;
     }
     const isIn = r.type === 'in';
+    if (r.dup) {
+      result('wait', isIn ? '이미 출근 처리됨' : '이미 퇴근 처리됨', ATT.hm(r.ts), r.name + ' 님',
+        '방금 찍은 기록이 있어 이번 건은 저장하지 않았어요. ' + (isIn ? '퇴근은 1분 뒤부터 찍을 수 있어요.' : ''));
+      return;
+    }
     result(isIn ? 'in' : 'out', isIn ? '출근 완료' : '퇴근 완료', ATT.hm(r.ts), r.name + ' 님',
       r.dup ? '방금 이미 기록되어 한 번만 저장했어요.' : (isIn ? '오늘도 좋은 하루 보내세요.' : '수고하셨습니다.'));
     if (navigator.vibrate) navigator.vibrate(120);
