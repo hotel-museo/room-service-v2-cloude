@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#00463c">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("sch_theme")==="dark"?"dark":"light";}catch(e){document.documentElement.dataset.theme="light";}</script>
 <meta name="robots" content="noindex">
 <title>보테가 근무 스케줄 · 관리자</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
@@ -268,6 +269,40 @@ label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
 body.ro .ed,body:not(.own) .own{display:none!important}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:no-preference){.cell{transition:transform .1s}.cell:active{transform:scale(.94)}}
+/* ===== 눈이 편한 다크 테마 (짙은 회색 + 부드러운 색) ===== */
+:root[data-theme=dark]{color-scheme:dark;--bg:#1d2120;--ink:#e3e6e2;--mute:#a2aaa6;--line:#343b38;--soft:#2a302e;--red:#f0a08a;--blue:#9cbcf2;--tl:#3a423f}
+[data-theme=dark] header{background:#0e4a3f}
+[data-theme=dark] body,[data-theme=dark] main{background:var(--bg)}
+[data-theme=dark] main .go,[data-theme=dark] #qs .go,[data-theme=dark] .go,[data-theme=dark] .qsave,[data-theme=dark] .qseg button[aria-pressed=true],[data-theme=dark] .chip[aria-pressed=true]{background:#2f8a74;color:#fff;border-color:#2f8a74}
+[data-theme=dark] .tbl,[data-theme=dark] .grid,[data-theme=dark] .grid .nm,[data-theme=dark] .mlist,[data-theme=dark] .dcard,[data-theme=dark] .card,[data-theme=dark] #qs,[data-theme=dark] .dd,[data-theme=dark] .openban{background:#252a28}
+[data-theme=dark] .grid thead th,[data-theme=dark] .tbl thead th{background:#2c3230}
+[data-theme=dark] .grid tbody tr:nth-child(even) td,[data-theme=dark] .tbl tbody tr:nth-child(even) td{background:#282d2b}
+[data-theme=dark] .c-A{background:#4d4222;color:#f3dc9c}
+[data-theme=dark] .c-B{background:#383860;color:#d8d6fb}
+[data-theme=dark] .c-C{background:#234a43;color:#bde7dc}
+[data-theme=dark] .c-D{background:#26405f;color:#c9def8}
+[data-theme=dark] .c-O{background:transparent;color:var(--mute);box-shadow:inset 0 0 0 1px #47504c}
+[data-theme=dark] .c-S{background:#5a2c35;color:#f6d2d9}[data-theme=dark] .c-Y{background:#41355f;color:#e4dafd}[data-theme=dark] .c-M{background:#24435d;color:#d4e9fd}
+[data-theme=dark] .c-X,[data-theme=dark] .c-H{background:#33461f;color:#d8edbf}[data-theme=dark] .c-V{background:#5a3b1f;color:#fbdcbd}[data-theme=dark] .c-K{background:#3b4148;color:#e1e4e8}[data-theme=dark] .c-P{background:#55293f;color:#f7d9ea}
+[data-theme=dark] .c-E{background:#2a302e}
+[data-theme=dark] .ml-row.off{background:#222725}
+[data-theme=dark] .ml-row.today,[data-theme=dark] .dcard.today,[data-theme=dark] .dd.today{background:#253632;border-color:#7fbfac;box-shadow:none}
+[data-theme=dark] .todayb{background:#2f8a74;color:#fff}
+[data-theme=dark] .qhint,[data-theme=dark] .qdone{background:#2b3d38;color:#b6e0d3}
+[data-theme=dark] .st.ok{background:#24443a;color:#b9ecd3}[data-theme=dark] .st.no{background:#4d2a22;color:#f8c8b6}
+[data-theme=dark] .otg.add{background:#4d3a1d;color:#f6d39a}[data-theme=dark] .otg.use{background:#3a3360;color:#d4cbff}
+[data-theme=dark] .qb{background:#2c3230;border-color:#3a423f;color:var(--ink)}
+[data-theme=dark] .qb[aria-pressed=true],[data-theme=dark] .qdl[aria-pressed=true]{background:#e3e6e2;border-color:#e3e6e2;color:#1d2120}
+[data-theme=dark] .qlate,[data-theme=dark] .conf{background:#3a3322;border-color:#4d4430;color:var(--ink)}
+[data-theme=dark] .warns li{background:#40281f;color:#f6c6b3}[data-theme=dark] .warns li.soft{background:#2a302e;color:var(--ink)}
+[data-theme=dark] .in,[data-theme=dark] .num,[data-theme=dark] .mini,[data-theme=dark] .chip,[data-theme=dark] .x,[data-theme=dark] .lowbtn{background:#2c3230;border-color:#3a423f;color:var(--ink)}
+[data-theme=dark] #pk{background:#252a28}
+[data-theme=dark] .sch-gate{background:#1d2120}[data-theme=dark] .sch-gate .g-card{background:#252a28;color:var(--ink)}
+[data-theme=dark] .sch-gate input{background:#1d2120;color:var(--ink);border-color:#3a423f}
+[data-theme=dark] .sch-gate .g-sub{background:#2c3230;color:var(--ink)}
+.thbtn{min-width:44px}
+
+[data-theme=dark] .nmc.me{color:#bfe6da}
 </style>
 <style>
 .sch-gate{position:fixed;inset:0;z-index:50;background:#f4f7f5;display:flex;align-items:center;justify-content:center;padding:24px 18px;overflow:auto}
@@ -300,6 +335,7 @@ body.ro .ed,body:not(.own) .own{display:none!important}
       <button class="ib" id="next" aria-label="다음 달">›</button>
     </div>
     <div class="acts">
+      <button class="btn ghost" id="thbtn" aria-label="화면 모드 바꾸기">🌙 다크</button>
       <button class="btn pri ed" id="gen" disabled>자동 생성</button>
       <button class="btn ghost ed" id="undo" disabled>되돌리기</button>
       <button class="btn ghost" id="copy">카톡용 복사</button>
@@ -1602,6 +1638,18 @@ setInterval(checkDay, 60000);
 const H = window.claude?.hot;
 H?.ready ? H.ready(start) : start(H?.data ?? {});
 }
+</script>
+<script>
+(() => {
+  const b = document.getElementById('thbtn'), r = document.documentElement;
+  const paint = () => { b.textContent = r.dataset.theme === 'dark' ? '☀️ 밝게' : '🌙 다크'; };
+  b.addEventListener('click', () => {
+    r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('sch_theme', r.dataset.theme); } catch (e) {}
+    paint();
+  });
+  paint();
+})();
 </script>
 </body>
 </html>
