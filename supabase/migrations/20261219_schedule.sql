@@ -221,3 +221,8 @@ grant execute on function public.sch_register(text), public.sch_load(text, text[
 grant execute on function public.sch_me_admin(), public.sch_admin_new_code(text), public.sch_admin_unregister(text), public.sch_today() to authenticated;
 
 insert into public.sch_admins(email, staff_id, owner) values ('hotel_museo@naver.com', 's1', true);
+
+-- (추가) 관리자용 함수는 로그인 안 한 사용자(anon)에게 실행 권한 없음
+revoke execute on function public.sch_me_admin(), public.sch_admin_new_code(text), public.sch_admin_unregister(text),
+  public.sch_is_admin(), public.sch_today(), public.sch_touch(), public.sch_staff_of(text) from anon;
+revoke execute on function public.sch_touch(), public.sch_staff_of(text) from authenticated;

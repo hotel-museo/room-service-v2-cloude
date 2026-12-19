@@ -255,9 +255,79 @@
       const lo = document.createElement('button');
       lo.className = 'btn ghost'; lo.textContent = '로그아웃'; lo.onclick = async () => { await sb.auth.signOut(); location.reload(); };
       document.querySelector('header .acts')?.appendChild(lo);
+      pushUI(sb, r.data);
       hideGate(); ready();
     }
     check();
+  }
+
+  /* ---------- 관리자 알림 (웹 푸시) ---------- */
+  const VAPID = 'BEK1VcuhqEvYA8Ej9hoImktHmhocQSmeAoagA-B7_QcNHhRhZNO2a2Ag3OMyes0gDplZHgvG16D5aFtcr6YoeYI';
+  function pushUI(sb, me) {
+    const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    const btn = document.createElement('button');
+    btn.className = 'btn ghost'; btn.textContent = '🔔 알림';
+    document.querySelector('header .acts')?.prepend(btn);
+    let reg = null, cur = 'off';
+    const b64 = (k) => { const p = '='.repeat((4 - (k.length % 4)) % 4); const r = atob((k + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map((c) => c.charCodeAt(0))); };
+    async function save(sub) {
+      const j = sub.toJSON();
+      const r = await sb.from('sch_push_subs').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, email: me.email, ua: navigator.userAgent.slice(0, 200) }, { onConflict: 'endpoint' });
+      if (r.error) throw new Error(r.error.message);
+    }
+    async function state() {
+      if (!supported) return 'none';
+      reg = reg || (await navigator.serviceWorker.register('sw.js'));
+      const sub = await reg.pushManager.getSubscription();
+      if (Notification.permission === 'denied') return 'denied';
+      if (sub && Notification.permission === 'granted') { try { await save(sub); } catch (x) {} return 'on'; }
+      return 'off';
+    }
+    const paint = () => { btn.textContent = cur === 'on' ? '🔔 알림 켜짐' : '🔕 알림 꺼짐'; };
+    state().then((st) => { cur = st; paint(); }).catch(() => {});
+    const dlg = document.createElement('div');
+    dlg.className = 'sch-gate'; dlg.hidden = true; dlg.setAttribute('role', 'dialog');
+    document.body.appendChild(dlg);
+    const close = () => { dlg.hidden = true; };
+    dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-x]')) close(); });
+    async function open() {
+      cur = await state().catch(() => 'none'); paint();
+      let body = '';
+      if (cur === 'none') body = isIOS && !standalone
+        ? '<p>아이폰은 홈 화면에 추가한 앱에서만 알림을 받을 수 있어요.</p><ol class="g-steps"><li>Safari 아래쪽 <b>공유 버튼</b>(네모에 화살표)을 눌러요.</li><li><b>홈 화면에 추가</b>를 눌러요.</li><li>홈 화면의 <b>근무 관리</b> 아이콘으로 열고 로그인해요.</li><li>여기서 다시 <b>알림 받기</b>를 눌러요.</li></ol><p class="g-mut">iOS 16.4 이상이어야 해요.</p>'
+        : '<p>이 브라우저에서는 알림을 받을 수 없어요. 크롬이나 삼성 인터넷으로 열어 주세요.</p>';
+      else if (cur === 'denied') body = '<p>알림이 차단돼 있어요. 휴대폰 <b>설정 → 알림</b>에서 ' + (isIOS ? '<b>근무 관리</b>' : '이 브라우저(크롬·삼성 인터넷)') + ' 알림을 허용한 뒤 다시 열어 주세요.</p>';
+      else if (cur === 'off') body = '<p>휴무 신청, 연장소진 신청, 연장 수정 요청이 들어오면 이 휴대폰으로 바로 알려드려요.</p><button id="p-on">이 휴대폰에서 알림 받기</button>' + (!isIOS && !standalone ? '<p class="g-mut">홈 화면에 추가해 두면 앱처럼 열 수 있어요. (크롬 메뉴 ⋮ → 홈 화면에 추가)</p>' : '');
+      else body = '<p>이 휴대폰으로 알림이 와요.</p><button id="p-test">테스트 알림 보내기</button><button id="p-off" class="g-sub">이 휴대폰 알림 끄기</button>';
+      dlg.innerHTML = '<div class="g-card"><h1>승인 알림</h1>' + body + '<p class="g-err" id="p-err"></p><button data-x class="g-sub">닫기</button></div>';
+      dlg.hidden = false;
+      const err = (t) => { dlg.querySelector('#p-err').textContent = t; };
+      dlg.querySelector('#p-on')?.addEventListener('click', async (e) => {
+        e.target.disabled = true;
+        try {
+          const perm = await Notification.requestPermission();
+          if (perm !== 'granted') { err('알림을 허용해야 받을 수 있어요.'); e.target.disabled = false; return; }
+          const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) });
+          await save(sub); open();
+        } catch (x) { err('알림을 켜지 못했어요. ' + (x.message || '')); e.target.disabled = false; }
+      });
+      dlg.querySelector('#p-test')?.addEventListener('click', async (e) => {
+        e.target.disabled = true;
+        const r = await sb.rpc('sch_push_test');
+        err(r.error ? '보내지 못했어요. ' + r.error.message : '보냈어요. 몇 초 안에 알림이 와요.');
+        setTimeout(() => { e.target.disabled = false; }, 3000);
+      });
+      dlg.querySelector('#p-off')?.addEventListener('click', async () => {
+        try {
+          const sub = await reg.pushManager.getSubscription();
+          if (sub) { await sb.from('sch_push_subs').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+        } catch (x) {}
+        open();
+      });
+    }
+    btn.addEventListener('click', open);
   }
 
   const go = () => (MODE === 'admin' ? adminStart() : staffStart());
