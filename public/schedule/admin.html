@@ -1030,7 +1030,7 @@ function rReq() {
   if (gate) h += gate;
   else if (!ro && !S.can.appr) h += '<p class="note">지금은 휴무 신청 기간이 아니에요. 관리자가 신청을 열면 여기서 할 수 있어요.</p>';
   else {
-    const doc = myDoc(), N = reqYm(), D = daysOf(N), nm = parseYm(N).m;
+    const doc = myDoc() || { uid: S.uid, staffId: '', items: [], ot: [] }, N = reqYm(), D = daysOf(N), nm = parseYm(N).m;
     const mine = (doc.items || []).filter((it) => it.ym === N);
     h += '<h2 style="margin-top:6px">' + nm + '월 휴무 신청' + (!ro ? ' <span class="note">(신청 기간 아님 · 관리자만 입력 가능)</span>' : '') + '</h2><p class="note">종류를 고르고 쉬고 싶은 날을 누르세요. 다시 누르면 취소돼요. 휴무는 기본 휴무 6일에 포함되고, 같은 날 겹치면 관리자가 정해요. 연차·월차·휴가·병가·특별휴가·연장소진은 따로 쳐요. 내 신청은 나와 관리자만 볼 수 있어요.</p><div class="chips" role="group" aria-label="신청 종류">' + Object.entries(RK).map(([k, l]) => '<button class="chip" data-kind="' + k + '" aria-pressed="' + (S.kind === k) + '">' + l + '</button>').join('') + '</div>';
     h += '<div class="cal">' + WD.map((w, i) => '<div class="wh' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') + '">' + w + '</div>').join('') + '<div></div>'.repeat(D[0].dow) + D.map((x) => {
@@ -1362,7 +1362,7 @@ $('#v-req').addEventListener('click', (e) => {
   if (e.target.closest('#ro-close')) { S.cfg.reqOpen = null; saveCfg(); render(); toast('휴무 신청을 마감했어요.'); return; }
   const b = e.target.closest('[data-rday]');
   if (b) {
-    const me = myDoc(); if (!me || !mySid()) return;
+    if (!mySid()) return; const me = myDoc() || { uid: S.uid, staffId: '', items: [], ot: [] };
     if (!reqOpen() && !S.can.appr) { toast('휴무 신청 기간이 끝났어요.'); render(); return; }
     const RY = reqYm();
     const day = +b.dataset.rday, cut = shiftYm(RY, -3);
