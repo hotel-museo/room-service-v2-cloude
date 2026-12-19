@@ -198,6 +198,64 @@
   function showGate(html) { const g = gate(); g.innerHTML = html; g.hidden = false; }
   function hideGate() { gate().hidden = true; }
 
+
+  /* ---------- 홈 화면에 추가 안내 (처음 열 때) ---------- */
+  const UA = navigator.userAgent;
+  const IS_IOS = /iP(hone|ad|od)/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const IS_AND = /Android/i.test(UA);
+  const IN_KAKAO = /KAKAOTALK/i.test(UA);
+  const IN_APP = IN_KAKAO || /(NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp)/i.test(UA);
+  const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  let bip = null;
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); bip = e; const b = document.getElementById('a2-install'); if (b) b.hidden = false; });
+  const SHARE_SVG = '<svg class="g-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  const DOTS_SVG = '<svg class="g-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="19" r="2" fill="currentColor"/></svg>';
+  const PLUS_SVG = '<svg class="g-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  function installGuide(appName, skipKey) {
+    return new Promise((done) => {
+      let skipped = false;
+      try { skipped = localStorage.getItem(skipKey) === '1'; } catch (e) {}
+      if (STANDALONE || skipped || !(IS_IOS || IS_AND)) { done(); return; }
+      const later = '<button type="button" class="g-sub" id="a2-later">나중에 할게요 (이 화면에서 계속)</button>';
+      let html;
+      if (IN_APP) {
+        const url = location.href;
+        const go = IS_IOS
+          ? (IN_KAKAO ? 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url) : '')
+          : 'intent://' + url.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end';
+        html = '<h1>' + (IN_KAKAO ? '카카오톡' : '다른 앱') + ' 안에서 열렸어요</h1><p>여기서는 홈 화면에 추가할 수 없어요. ' + (IS_IOS ? 'Safari' : '크롬') + '로 열어 주세요.</p>'
+          + (go ? '<button type="button" id="a2-open">' + (IS_IOS ? 'Safari로 열기' : '크롬으로 열기') + '</button>' : '')
+          + '<p class="g-mut">버튼이 안 되면 화면 ' + (IS_IOS ? '아래' : '위') + '쪽 ' + (IS_IOS ? SHARE_SVG : DOTS_SVG) + ' 메뉴에서 <b>' + (IS_IOS ? 'Safari로 열기' : '다른 브라우저로 열기') + '</b>를 눌러요.</p>' + later;
+        showGate('<div class="g-card">' + html + '</div>');
+        const o = document.getElementById('a2-open');
+        if (o) o.onclick = () => { location.href = go; };
+      } else if (IS_IOS) {
+        html = '<h1>홈 화면에 추가해 주세요</h1><p>앱처럼 아이콘으로 열 수 있어요' + (MODE === 'admin' ? '. 아이폰은 이렇게 열어야 알림을 받을 수 있어요.' : '.') + '</p>'
+          + '<ol class="g-steps2"><li><span class="g-n">1</span><span>Safari 아래쪽 가운데 ' + SHARE_SVG + ' <b>공유 버튼</b>을 눌러요.</span></li>'
+          + '<li><span class="g-n">2</span><span>목록을 올려서 ' + PLUS_SVG + ' <b>홈 화면에 추가</b>를 눌러요.</span></li>'
+          + '<li><span class="g-n">3</span><span>오른쪽 위 <b>추가</b>를 누르고, 홈 화면의 <b>' + appName + '</b> 아이콘으로 열어요.</span></li>'
+          + (MODE === 'admin' ? '' : '<li><span class="g-n">4</span><span>아이콘으로 연 화면에서 <b>등록 코드</b>를 넣어요.</span></li>') + '</ol>'
+          + '<p class="g-mut">아이폰은 Safari와 홈 화면 아이콘을 따로 기억해요. 꼭 아이콘으로 연 다음 ' + (MODE === 'admin' ? '로그인' : '등록') + '해 주세요.</p>' + later;
+        showGate('<div class="g-card">' + html + '</div>');
+      } else {
+        html = '<h1>홈 화면에 추가해 주세요</h1><p>앱처럼 아이콘으로 바로 열 수 있어요.</p>'
+          + '<button type="button" id="a2-install"' + (bip ? '' : ' hidden') + '>홈 화면에 추가하기</button>'
+          + '<ol class="g-steps2"><li><span class="g-n">1</span><span>화면 오른쪽 위 ' + DOTS_SVG + ' <b>메뉴</b>를 눌러요. (삼성 인터넷은 아래쪽 ≡)</span></li>'
+          + '<li><span class="g-n">2</span><span><b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 눌러요.</span></li>'
+          + '<li><span class="g-n">3</span><span>홈 화면의 <b>' + appName + '</b> 아이콘으로 열어요.</span></li></ol>' + later;
+        showGate('<div class="g-card">' + html + '</div>');
+        document.getElementById('a2-install').onclick = async () => {
+          if (!bip) return;
+          bip.prompt();
+          const r = await bip.userChoice.catch(() => null);
+          bip = null;
+          if (r && r.outcome === 'accepted') showGate('<div class="g-card"><h1>추가됐어요</h1><p>홈 화면의 <b>' + appName + '</b> 아이콘으로 열어 주세요. 이 화면에서 계속해도 돼요.</p><button type="button" id="a2-later">이 화면에서 계속</button></div>'), (document.getElementById('a2-later').onclick = () => { try { localStorage.setItem(skipKey, '1'); } catch (e) {} done(); });
+        };
+      }
+      document.getElementById('a2-later').onclick = () => { try { localStorage.setItem(skipKey, '1'); } catch (e) {} done(); };
+    });
+  }
+
   async function staffStart() {
     const tok = localStorage.getItem(TK);
     if (tok) {
@@ -211,6 +269,7 @@
         return;
       }
     }
+    await installGuide('보테가 근무', 'sch_a2hs_skip');
     showGate('<form class="g-card" id="g-reg" autocomplete="off"><h1>처음 한 번만 등록해요</h1><p>관리자에게 받은 <b>등록 코드 8자리</b>를 넣으면 이 휴대폰이 등록돼요. 다음부터는 링크만 열면 바로 내 근무가 보여요.</p>' +
       '<label>등록 코드<input id="g-code" required autocapitalize="characters" autocomplete="one-time-code" maxlength="9" placeholder="예: ABCD-2345"></label>' +
       '<p class="g-err" id="g-err"></p><button type="submit" id="g-btn">등록하기</button><p class="g-mut">코드는 10분 동안 한 번만 쓸 수 있어요. 휴대폰을 바꾸면 관리자에게 새 코드를 받으세요.</p></form>');
@@ -233,6 +292,7 @@
 
   async function adminStart() {
     const sb = window.supabase.createClient(URL_, KEY, { auth: { storageKey: 'sch_admin_auth', persistSession: true } });
+    { const { data } = await sb.auth.getSession(); if (!data.session) await installGuide('근무 관리', 'sch_a2hs_skip_admin'); }
     const loginForm = (msg) => {
       showGate('<form class="g-card" id="g-login"><h1>관리자 로그인</h1><p>보테가 관리자 계정으로 들어와요.</p>' +
         '<label>이메일<input type="email" id="g-email" required autocomplete="username"></label>' +
@@ -330,6 +390,7 @@
     btn.addEventListener('click', open);
   }
 
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   const go = () => (MODE === 'admin' ? adminStart() : staffStart());
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
 })();
