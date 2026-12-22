@@ -231,9 +231,9 @@
         if (o) o.onclick = () => { location.href = go; };
       } else if (IS_IOS) {
         html = '<h1>홈 화면에 추가해 주세요</h1><p>앱처럼 아이콘으로 열 수 있어요' + (MODE === 'admin' ? '. 아이폰은 이렇게 열어야 알림을 받을 수 있어요.' : '.') + '</p>'
-          + '<ol class="g-steps2"><li><span class="g-n">1</span><span>Safari 아래쪽 가운데 ' + SHARE_SVG + ' <b>공유 버튼</b>을 눌러요.</span></li>'
-          + '<li><span class="g-n">2</span><span>목록을 올려서 ' + PLUS_SVG + ' <b>홈 화면에 추가</b>를 눌러요.</span></li>'
-          + '<li><span class="g-n">3</span><span>오른쪽 위 <b>추가</b>를 누르고, 홈 화면의 <b>' + appName + '</b> 아이콘으로 열어요.</span></li>'
+          + '<ol class="g-steps2"><li><span class="g-n">1</span><span>Safari 아래쪽 <b>⋯ 버튼</b>을 누르고 ' + SHARE_SVG + ' <b>공유</b>를 눌러요. (아래쪽 가운데에 ' + SHARE_SVG + ' 버튼이 있으면 그걸 눌러요)</span></li>'
+          + '<li><span class="g-n">2</span><span>목록을 위로 올려서 ' + PLUS_SVG + ' <b>홈 화면에 추가</b>를 눌러요. 안 보이면 <b>더 보기</b>에서 찾아요.</span></li>'
+          + '<li><span class="g-n">3</span><span><b>웹 앱으로 열기</b>가 보이면 켠 채로 오른쪽 위 <b>추가</b>를 누르고, 홈 화면의 <b>' + appName + '</b> 아이콘으로 열어요.</span></li>'
           + (MODE === 'admin' ? '' : '<li><span class="g-n">4</span><span>아이콘으로 연 화면에서 <b>등록 코드</b>를 넣어요.</span></li>') + '</ol>'
           + '<p class="g-mut">아이폰은 Safari와 홈 화면 아이콘을 따로 기억해요. 꼭 아이콘으로 연 다음 ' + (MODE === 'admin' ? '로그인' : '등록') + '해 주세요.</p>' + later;
         showGate('<div class="g-card">' + html + '</div>');
