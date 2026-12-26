@@ -6,6 +6,7 @@
     'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inlvb2tzcGdvb3lld2hua29iY2t3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYzNDc2MTYsImV4cCI6MjEwMTkyMzYxNn0.CO6lAn0LpXpA3lBvBEgTgnhes68PDoUVolU5z0f9zYM';
   const MODE = window.SCH_MODE === 'admin' ? 'admin' : 'staff';
   const TK = 'sch_token';
+  const ATK = 'att_token'; // 출퇴근 앱 등록 (알바는 이걸로 바로 열려요)
   const $ = (s) => document.querySelector(s);
   const clone = (o) => (o == null ? o : JSON.parse(JSON.stringify(o)));
   let ready;
@@ -57,12 +58,16 @@
   const linksOf = (cfg) => Object.fromEntries(((cfg && cfg.staff) || []).map((p) => [p.id, p.id]));
 
   /* ---------- 직원 휴대폰 ---------- */
-  function staffDb(token, first) {
+  function staffDb(token, first, tkKey) {
     const st = makeStore();
     const months = new Set();
     let sid = first.sid, loadedOnce = false, timer = null, wv = 0, writing = 0;
     st.setExtra((path, v) => (path === 'acl/main' ? { perms: (v && v.perms) || {}, links: linksOf(st.docs.get('config/main')) } : v));
+    let att = {}, attKey = '';
     function apply(r) {
+      const ak = JSON.stringify(r.att || {});
+      att = r.att || {};
+      if (ak !== attKey) { attKey = ak; setTimeout(() => dispatchEvent(new Event('sch-att'))); }
       st.docs.set('config/main', r.config || null);
       st.docs.set('acl/main', { perms: r.perms || {} });
       for (const m of months) st.docs.set('months/' + m, (r.months && r.months[m]) || null);
@@ -80,7 +85,7 @@
         try {
           const w0 = wv;
           const r = await rpc('sch_load', { p_token: token, p_months: [...months].slice(-6) });
-          if (!r.ok) { localStorage.removeItem(TK); location.reload(); return; }
+          if (!r.ok) { if (r.error === 'no_device' && tkKey === TK) localStorage.removeItem(TK); location.reload(); return; }
           if (w0 !== wv || writing) { setTimeout(load, 300); return; }
           apply(r);
         } catch (e) { /* 연결이 잠깐 끊겨도 다음에 다시 불러와요 */ }
@@ -118,6 +123,7 @@
       return { path, onSnapshot(cb) { return st.sub('col', path, cb, () => loadedOnce); }, get: async () => ({ docs: [] }), doc: (id) => doc(path + '/' + id) };
     }
     NS.db = { doc, collection };
+    window.SCHX = { att: () => att, pt: () => !!first.pt };
     NS.user = { id: async () => sid, isOwner: async () => false, isAdmin: async () => false, canEdit: async () => false, profiles: async () => ({}) };
   }
 
@@ -177,6 +183,7 @@
       newCode: async (sid) => must(await sb.rpc('sch_admin_new_code', { p_staff: sid })),
       unregister: async (sid) => must(await sb.rpc('sch_admin_unregister', { p_staff: sid })),
       devices: async () => must(await sb.from('sch_devices').select('staff_id,created_at,last_used')),
+      attStaff: async () => must(await sb.rpc('sch_admin_att_staff')),
     };
     load().then(schedule);
   }
@@ -257,12 +264,14 @@
   }
 
   async function staffStart() {
-    const tok = localStorage.getItem(TK);
-    if (tok) {
+    // 1) 근무 앱 등록  2) 출퇴근 앱 등록(알바)  순서로 확인해요. 출퇴근 앱 등록 정보는 절대 지우지 않아요.
+    for (const key of [TK, ATK]) {
+      const tok = localStorage.getItem(key);
+      if (!tok) continue;
       try {
         const r = await rpc('sch_load', { p_token: tok, p_months: [] });
-        if (r.ok) { staffDb(tok, r); hideGate(); ready(); return; }
-        localStorage.removeItem(TK);
+        if (r.ok) { staffDb(tok, r, key); hideGate(); ready(); return; }
+        if (key === TK && r.error === 'no_device') localStorage.removeItem(TK);
       } catch (e) {
         showGate('<div class="g-card"><h1>연결할 수 없어요</h1><p>인터넷 연결을 확인하고 다시 열어 주세요.</p><button id="g-retry">다시 시도</button></div>');
         $('#g-retry').onclick = () => location.reload();
@@ -272,7 +281,7 @@
     await installGuide('보테가 근무', 'sch_a2hs_skip');
     showGate('<form class="g-card" id="g-reg" autocomplete="off"><h1>처음 한 번만 등록해요</h1><p>관리자에게 받은 <b>등록 코드 8자리</b>를 넣으면 이 휴대폰이 등록돼요. 다음부터는 링크만 열면 바로 내 근무가 보여요.</p>' +
       '<label>등록 코드<input id="g-code" required autocapitalize="characters" autocomplete="one-time-code" maxlength="9" placeholder="예: ABCD-2345"></label>' +
-      '<p class="g-err" id="g-err"></p><button type="submit" id="g-btn">등록하기</button><p class="g-mut">코드는 10분 동안 한 번만 쓸 수 있어요. 휴대폰을 바꾸면 관리자에게 새 코드를 받으세요.</p></form>');
+      '<p class="g-err" id="g-err"></p><button type="submit" id="g-btn">등록하기</button><p class="g-mut">코드는 10분 동안 3번까지 쓸 수 있어요. 홈 화면 앱에서 한 번 더 물어보면 같은 코드를 다시 넣으세요.</p></form>');
     $('#g-code').addEventListener('input', (e) => {
       const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
       e.target.value = v.length > 4 ? v.slice(0, 4) + '-' + v.slice(4) : v;
