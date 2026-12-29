@@ -66,6 +66,7 @@ export function Board() {
   const [reason, setReason] = useState('');
   const [cancelNote, setCancelNote] = useState('');
   const [query, setQuery] = useState('');
+  const [paying, setPaying] = useState<Order | null>(null);
   // 조리 중(접수한) 주문을 취소할 때: 후불 단계 확인
   const isCancel = rejecting?.status === 'cooking';
   const rejW = rejecting ? b.wings.find((w) => w.id === rejecting.id) : undefined;
@@ -195,6 +196,7 @@ export function Board() {
                     <span>수저 {o.disposable_cutlery_qty ?? 0} · {o.payment_method === 'checkout' ? `객실 합산${o.guest_name ? ` (${o.guest_name})` : ''}${o.checkout_consent_at ? ' · 후불 동의 ✓' : ''}` : '카드 결제'}{o.phone ? ` · ${o.phone}` : ''}</span>
                     <strong>{won(o.total_amount ?? 0)}원</strong>
                   </div>
+                  <button type="button" className="link pay-change" onClick={() => setPaying(o)}>결제 변경</button>
                   <div className="accept-label">예상 시간을 눌러 접수</div>
                   <div className="accept">
                     {[15, 20, 30].map((m) => (
@@ -239,6 +241,7 @@ export function Board() {
                   {o.request_note && <div className="note note--sm">{o.request_note}</div>}
                   <DeliveryTag pref={o.delivery_pref} />
                   {o.payment_method === 'checkout' && !(o.wings_posted_at || b.wings.find((w) => w.id === o.id)?.wings_posted_at) && <div className="wings-flag">투숙객 후불 · WINGS 입력 전{o.guest_name ? ` (${o.guest_name})` : ''}</div>}
+                  <button type="button" className="link pay-change" onClick={() => setPaying(o)}>결제 변경 · 지금 {o.payment_method === 'checkout' ? '객실 합산' : '카드 결제'}</button>
                   <div className="row-btns">
                     <button type="button" className="btn-outline" onClick={() => printTicket(o)}>인쇄</button>
                     <button type="button" className="btn-outline danger" onClick={() => { setReason(''); setCancelNote(''); setRejecting(o); }}>주문 취소</button>
@@ -258,6 +261,12 @@ export function Board() {
                   <strong>{o.room_number}호</strong>
                   <span className="meta">{orderNo(o.id)} · {kstTime(o.completed_at || o.rejected_at)}</span>
                   <span className={o.status === 'rejected' ? 'tag tag--red' : 'tag'}>{o.status === 'rejected' ? (o.accepted_at ? '취소' : '거절') : '완료'}</span>
+                  {o.status === 'completed' && (
+                    <>
+                      <span className="meta">{o.payment_method === 'checkout' ? '객실 합산' : '카드'}</span>
+                      <button type="button" className="link" onClick={() => setPaying(o)}>결제 변경</button>
+                    </>
+                  )}
                   {o.status === 'rejected' && (o.rejection_reason || o.cancel_note) && (
                     <small className="meta" style={{ flexBasis: '100%' }}>{o.rejection_reason}{o.cancel_note ? ` · 특이사항: ${o.cancel_note}` : ''}</small>
                   )}
@@ -342,11 +351,61 @@ export function Board() {
           </div>
         </div>
       )}
+      {paying && (
+        <PayChangeModal
+          order={paying}
+          stage={b.wings.find((w) => w.id === paying.id) ?? paying}
+          onClose={() => setPaying(null)}
+          onSave={(method, name) => { void b.changePayment(paying.id, method, name); setPaying(null); }}
+        />
+      )}
       {previewOpen && <GuestPreview onClose={togglePreview} />}
     </div>
   );
 }
 
+
+/** 결제 변경: 카드 결제 ↔ 투숙객 후불(객실 합산) */
+function PayChangeModal({ order, stage, onClose, onSave }: { order: Order; stage: Order; onClose: () => void; onSave: (m: 'card' | 'checkout', name: string) => void }) {
+  const cur = order.payment_method === 'checkout' ? 'checkout' : 'card';
+  const [method, setMethod] = useState<'card' | 'checkout'>(cur === 'checkout' ? 'card' : 'checkout');
+  const [name, setName] = useState(order.guest_name ?? '');
+  // 투숙객 후불이 이미 WINGS 입력·프런트 확인까지 갔으면 카드로 못 바꿈 (순서대로 되돌린 뒤 변경)
+  const frontDone = !!(stage.settled_at || stage.checkout_paid_at || order.settled_at || order.checkout_paid_at);
+  const posted = !!(stage.wings_posted_at || order.wings_posted_at);
+  const blocked = cur === 'checkout' && method === 'card' && (frontDone || posted);
+  const same = method === cur;
+  const needName = method === 'checkout' && !name.trim();
+  const label = (m: 'card' | 'checkout') => (m === 'checkout' ? '투숙객 후불 (객실 합산)' : '카드 결제');
+  return (
+    <div className="modal-layer">
+      <button type="button" className="modal-backdrop" aria-label="닫기" onClick={onClose} />
+      <div className="modal" role="dialog" aria-modal="true" aria-label="결제 변경">
+        <h2>{order.room_number}호 · {orderNo(order.id)} 결제 변경</h2>
+        <p className="meta">지금 결제 방법: <b>{label(cur)}{cur === 'checkout' && order.guest_name ? ` (${order.guest_name})` : ''}</b> · {won(order.total_amount ?? 0)}원</p>
+        <div className="reasons">
+          {(['card', 'checkout'] as const).map((m) => (
+            <button type="button" key={m} className={method === m ? 'is-on' : ''} aria-pressed={method === m} onClick={() => setMethod(m)}>{label(m)}</button>
+          ))}
+        </div>
+        {method === 'checkout' && !same && (
+          <>
+            <label className="f-label" htmlFor="pay-name">투숙객 성함 <small className="meta">(필수 · 프런트가 객실 확인에 씁니다)</small></label>
+            <input id="pay-name" className="search" placeholder="예: 홍길동" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
+            <p className="f-hint">손님이 후불 동의를 직접 누르지 않았으므로 '직원이 변경(손님 요청)'으로 기록됩니다. 바꾸면 오른쪽 'WINGS 입력' 목록에 올라갑니다.</p>
+          </>
+        )}
+        {blocked && frontDone && <p className="f-hint" style={{ color: 'var(--red, #b42318)', fontWeight: 700 }}>프런트에서 이미 객실 반영을 확인한 주문입니다. 프런트에 먼저 확인을 되돌려 달라고 한 뒤 바꿔 주십시오.</p>}
+        {blocked && !frontDone && posted && <p className="f-hint" style={{ color: 'var(--red, #b42318)', fontWeight: 700 }}>WINGS에 이미 입력한 주문입니다. 오른쪽 목록에서 'WINGS 입력'을 먼저 취소하고, WINGS에서도 금액을 지운 뒤 바꿔 주십시오.</p>}
+        {!same && !blocked && <p className="f-hint">주방 영수증이 이미 나갔다면 바꾼 뒤 '인쇄'로 다시 뽑아 주십시오.</p>}
+        <div className="row-btns">
+          <button type="button" className="btn-outline" onClick={onClose}>돌아가기</button>
+          <button type="button" className="btn-green wide" disabled={same || blocked || needName} onClick={() => onSave(method, name)}>{method === 'checkout' ? '투숙객 후불로 변경' : '카드 결제로 변경'}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** 배달 방법: 기본(직접 전달)은 표시 안 하고, 문 앞에 두기만 눈에 띄게 */
 function DeliveryTag({ pref }: { pref?: string | null }) {

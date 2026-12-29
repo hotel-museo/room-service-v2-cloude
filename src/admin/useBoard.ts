@@ -69,6 +69,18 @@ export function useBoard() {
     void load();
   };
 
+  /**
+   * 결제 방법 바꾸기 (카드 결제 ↔ 투숙객 후불). 손님이 전화로 바꿔 달라고 할 때 씁니다.
+   * 투숙객 후불로 바꾸면 성함이 필요하고, 동의 기록은 '직원이 변경'으로 남깁니다.
+   */
+  const changePayment = (id: number, method: 'card' | 'checkout', guestName: string) =>
+    patchOrder(
+      id,
+      method === 'checkout'
+        ? { payment_method: 'checkout', guest_name: guestName.trim(), checkout_consent_at: new Date().toISOString(), checkout_consent_text: '보테가 직원이 결제 방법을 투숙객 후불로 변경 (손님 요청)' }
+        : { payment_method: 'card', checkout_consent_at: null, checkout_consent_text: null },
+    );
+
   const setSoldOut = async (id: number, soldOut: boolean) => {
     const patch = soldOut ? { is_available: false, sold_out_until: nextKstMidnightIso() } : { is_available: true, sold_out_until: null };
     setMenus((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)));
@@ -86,5 +98,5 @@ export function useBoard() {
     void load();
   };
 
-  return { orders, wings, setWingsPosted, menus, service, online, lastSync, accept, complete, reject, setSoldOut, changeService, reload: load };
+  return { orders, wings, setWingsPosted, changePayment, menus, service, online, lastSync, accept, complete, reject, setSoldOut, changeService, reload: load };
 }

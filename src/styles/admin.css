@@ -499,3 +499,6 @@ td.bar-col { display: flex; align-items: center; gap: 8px; }
 .close-warn-btns .btn-outline { display: inline-flex; align-items: center; text-decoration: none; height: 34px; }
 
 .login-link { background: none; border: 0; padding: 8px; font: inherit; font-size: 14px; color: var(--ink-2); text-decoration: underline; cursor: pointer; }
+
+/* 결제 변경 링크 (주문 카드) */
+.pay-change { display: block; margin: 6px 0 2px auto; }
