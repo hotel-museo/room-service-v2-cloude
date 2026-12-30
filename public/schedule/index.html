@@ -1426,7 +1426,10 @@ function rGrid() {
   }).join('') + '</tbody></table></div>';
   }
   if (S.can.xls && S.dl) h += '<div class="rep"><p><b>' + m + '월 보고용 엑셀</b></p><button class="btn go" id="x-sched">근무표 엑셀</button>' + (isAppr() ? '<button class="btn go" id="x-ot">연장 현황 엑셀</button>' : '') + '</div>';
-  el.innerHTML = h;
+  const oldSc = el.querySelector('.scroll'), keepX = oldSc && S._gridYm === S.ym ? oldSc.scrollLeft : 0, keepY = scrollY;
+  el.innerHTML = h; S._gridYm = S.ym;
+  if (keepX) { const ns = el.querySelector('.scroll'); if (ns) ns.scrollLeft = keepX; }
+  if (Math.abs(scrollY - keepY) > 2) scrollTo(scrollX, keepY);
 }
 
 function rReq() {
