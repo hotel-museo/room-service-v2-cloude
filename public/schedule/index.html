@@ -111,7 +111,8 @@ tr.pthr th,tr.pthr td{background:var(--soft);font-size:12px;padding:6px}
 .chg{box-shadow:inset 0 0 0 3px #f2b705!important}
 #offk.on{background:#f2b705;color:#222;border-color:#f2b705}
 .offmode .cell[data-p]{cursor:crosshair}
-.offmode .cell[data-p].fx.c-O::after{content:"📌";background:none;width:auto;height:auto;font-size:10px;top:1px;right:2px;opacity:1}
+.cell.pin::after{content:"📌";background:none;width:auto;height:auto;font-size:10px;top:1px;right:2px;opacity:1}
+.pinv{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.pinv .o{min-width:44px;padding:6px 10px;border-radius:8px;border:2px solid transparent;font-weight:700}.pinv .o[aria-pressed=true]{border-color:#f2b705;box-shadow:0 0 0 2px #f2b705}
 .offban{border-color:#f2b705}
 #unlk{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:60;padding:16px}#unlk[hidden]{display:none}
 .lowbtn{width:40px;height:30px;border-radius:7px;border:1px dashed var(--line);background:transparent;color:var(--mute);font-size:13px;padding:0}
@@ -375,7 +376,7 @@ body.ro .ed,body:not(.own) .own{display:none!important}
     </div>
     <div class="acts">
       <button class="btn ghost" id="thbtn" aria-label="화면 모드 바꾸기">🌙 다크</button>
-      <button class="btn ghost ed" id="offk" disabled aria-pressed="false">📌 휴무 고정</button>
+      <button class="btn ghost ed" id="offk" disabled aria-pressed="false">📌 고정 찍기</button>
       <button class="btn pri ed" id="gen" disabled>자동 생성</button>
       <button class="btn pri ed" id="pub" disabled>배포하기</button>
       <button class="btn ghost ed" id="undo" disabled>되돌리기</button>
@@ -1252,6 +1253,7 @@ const pubSnap = () => { const m = S.mon || {}; return clone({ cells: m.cells || 
 function mLocked() { return !S.local && !!(S.mon && S.mon.pub) && !((S.unl || {})[S.ym] > Date.now()); }
 const apLock = mLocked;
 function apLockNote() { return '<div class="conf"><div class="cr"><b>' + parseYm(S.ym).m + '월은 배포된 근무표라 휴무 신청 승인·반려 버튼을 숨겼습니다.</b>' + (S.owner ? '<button class="mini" data-unlk="1">수정하기 (비밀번호)</button>' : '<span class="note">팀장만 수정할 수 있습니다.</span>') + '</div></div>'; }
+function pinRow(id) { S.mon.pin = S.mon.pin || {}; const N = daysIn(S.ym); if (!Array.isArray(S.mon.pin[id])) S.mon.pin[id] = Array(N).fill(false); return S.mon.pin[id]; }
 function guardEdit() {
   if (!S.can.edit) return false;
   if (mLocked()) { askUnlock(); return false; }
@@ -1311,7 +1313,8 @@ function pubState() {
   return JSON.stringify(p) === JSON.stringify(pubSnap()) ? 'same' : 'dirty';
 }
 function pubBanner() {
-  const om = S.offMode ? '<div class="openban offban"><b>📌 휴무 고정 중</b><span class="note">직원 칸을 누르면 휴무로 고정되고, 다시 누르면 풀립니다. 다 찍은 뒤 자동 생성을 누르면 고정한 휴무만 두고 나머지 날을 새로 짭니다.</span><button class="mini" data-offk="1">끝내기</button></div>' : '';
+  const PV = [['O', '휴무'], ['A', 'A조'], ['C', 'C조'], ['D', 'D조']];
+  const om = S.offMode ? '<div class="openban offban"><b>📌 고정 찍기 · ' + (PV.find((x) => x[0] === S.offMode) || PV[0])[1] + '</b><span class="note">고를 것을 누른 뒤 직원 칸을 누르면 📌로 고정되고, 같은 칸을 다시 누르면 풀립니다. 자동 생성은 📌 칸만 두고 나머지를 새로 짭니다.</span><div class="pinv">' + PV.map(([k, l]) => '<button class="o c-' + k + '" data-pinv="' + k + '" aria-pressed="' + (S.offMode === k) + '">' + l + '</button>').join('') + '<button class="mini" data-offk="1">끝내기</button></div></div>' : '';
   return om + pubBanner0();
 }
 function pubBanner0() {
@@ -1390,7 +1393,7 @@ function rGrid() {
       const v = sc[x.i], k = CODES[v], w = ck.cell[p.id + ':' + x.i], rq = pend.has(p.id + ':' + x.i), half = hf[x.i] && isW(v);
       const txt = k ? k.t + (half ? '반' : '') : '·';
       const lab = esc(p.name) + ' ' + x.n + '일 ' + (k ? esc(cellLabel(v, hf[x.i])) : '미정') + (rq ? ', 휴무 신청 대기' : '') + (w ? ', ' + esc(w) : '');
-      return '<td' + (x.dow === 1 ? ' class="dsep"' : '') + '><button class="cell c-' + (v || 'E') + (txt.length > 1 ? ' two' : '') + (f[x.i] && v ? ' fx' : '') + (w ? ' wn' : '') + (rq ? ' rq' : '') + (CHG.has(p.id + ':' + x.i) ? ' chg' : '') + '" data-p="' + esc(p.id) + '" data-d="' + x.i + '" aria-label="' + lab + '" title="' + lab + '"' + (S.can.edit ? '' : ' disabled') + '>' + txt + '</button></td>';
+      return '<td' + (x.dow === 1 ? ' class="dsep"' : '') + '><button class="cell c-' + (v || 'E') + (txt.length > 1 ? ' two' : '') + (f[x.i] && v ? ' fx' : '') + (f[x.i] && v && S.mon.pin?.[p.id]?.[x.i] ? ' pin' : '') + (w ? ' wn' : '') + (rq ? ' rq' : '') + (CHG.has(p.id + ':' + x.i) ? ' chg' : '') + '" data-p="' + esc(p.id) + '" data-d="' + x.i + '" aria-label="' + lab + '" title="' + lab + '"' + (S.can.edit ? '' : ' disabled') + '>' + txt + '</button></td>';
     }).join('') + '</tr>';
   }).join('');
   if (PTS().length) h += '<tr class="pthr"><th class="nm" scope="row">알바</th><td colspan="' + D.length + '">' + (S.can.edit ? '칸을 누르면 근무·대타 시간대를 골라요. 근=고정 근무, 조·런·디=조식·런치·디너 대타, 대=대타, 빠=고정일인데 빠짐' : '근=근무, 조·런·디=조식·런치·디너 대타') + '</td></tr>' + PTS().map((p) => {
@@ -1683,7 +1686,7 @@ pk.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-v]');
   if (!hb && !b) return;
   snapUndo();
-  if (hb) r.h[d] = !r.h[d]; else { const v = b.dataset.v; r.c[d] = v; r.f[d] = !!v; }
+  if (hb) r.h[d] = !r.h[d]; else { const v = b.dataset.v; r.c[d] = v; r.f[d] = !!v; if (S.mon.pin?.[id]) S.mon.pin[id][d] = false; }
   saveMon();
   const sel = '.cell[data-p="' + CSS.escape(id) + '"][data-d="' + d + '"]';
   closePk(); render(); document.querySelector(sel)?.focus();
@@ -1774,6 +1777,7 @@ document.addEventListener('click', (e) => {
   if (e.target.id === 'x-ot' || e.target.id === 'x-ot2') { exportOt(); return; }
   const ok = e.target.closest('[data-ok]'), no = e.target.closest('[data-no]');
   if (e.target.closest('[data-offk]')) { S.offMode = false; render(); return; }
+  { const pv = e.target.closest('[data-pinv]'); if (pv) { S.offMode = pv.dataset.pinv; render(); return; } }
   if (e.target.closest('[data-unlk]')) { if (S.can.edit && S.mon) askUnlock(); return; }
   if (e.target.closest('[data-relock]')) { relock(S.ym); render(); toast(parseYm(S.ym).m + '월 근무표를 다시 잠갔습니다.'); return; }
   if (e.target.closest('[data-revert]')) { revertPub(); return; }
@@ -1897,8 +1901,8 @@ $('#v-grid').addEventListener('click', (e) => {
   const c = e.target.closest('.cell'); if (c) {
     if (!guardEdit()) return;
     if (S.offMode && c.dataset.p) {
-      const id = c.dataset.p, d = +c.dataset.d, r = row(id); snapUndo();
-      if (r.f[d] && isO(r.c[d])) { r.c[d] = ''; r.f[d] = false; } else { r.c[d] = 'O'; r.f[d] = true; }
+      const id = c.dataset.p, d = +c.dataset.d, r = row(id), v = S.offMode, pn = pinRow(id); snapUndo();
+      if (pn[d] && r.f[d] && r.c[d] === v) { r.c[d] = ''; r.f[d] = false; pn[d] = false; } else { r.c[d] = v; r.f[d] = true; pn[d] = true; }
       saveMon(); render(); document.querySelector('.cell[data-p="' + CSS.escape(id) + '"][data-d="' + d + '"]')?.focus(); return;
     }
     openPk(c); return;
@@ -2022,7 +2026,7 @@ $('#pub').onclick = () => {
 $('#gen').onclick = () => {
   if (!S.cfg?.staff?.length || !S.mon || !guardEdit()) return;
   if (S.mon.pub && !confirm(parseYm(S.ym).m + '월은 이미 배포한 근무표입니다. 자동 생성하면 근무표 전체가 다시 짜집니다. 계속할까요?')) return;
-  if (!S.mon.pub && S.cfg.staff.some((p) => { const r = row(p.id); return r.c.some((v, d) => r.f[d] && isW(v) && v !== 'B'); }) && !confirm('고정한 휴무(📌·점 표시)만 두고, 직접 넣은 A·C·D조를 포함해 나머지 날을 모두 새로 짭니다. 계속할까요?')) return;
+  if (!S.mon.pub && S.cfg.staff.some((p) => { const r = row(p.id), pn = pinRow(p.id); return r.c.some((v, d) => r.f[d] && isW(v) && v !== 'B' && !pn[d]); }) && !confirm('📌 고정한 칸과 휴무만 두고, 📌 없이 직접 넣은 A·C·D조는 새로 짭니다. 계속할까요?')) return;
   snapUndo();
   let ok = [], conf = [];
   if (S.can.appr) {
@@ -2030,14 +2034,14 @@ $('#gen').onclick = () => {
     ({ ok, conf } = reqSplit()); ok.forEach(approve); flushSt();
   }
   let freed = 0;
-  S.cfg.staff.forEach((p) => { const r = row(p.id); r.c.forEach((v, d) => { if (r.f[d] && isW(v) && v !== 'B') { r.f[d] = false; freed++; } }); });
+  S.cfg.staff.forEach((p) => { const r = row(p.id), pn = pinRow(p.id); r.c.forEach((v, d) => { if (r.f[d] && isW(v) && v !== 'B' && !pn[d]) { r.f[d] = false; freed++; } }); });
   S.offMode = false;
   generate(); ptGenerate(); saveMon(); render();
   if (freed) ok.freed = freed;
   const ck = checks();
-  toast((ok.freed ? '고정 휴무만 두고 근무 ' + ok.freed + '칸을 새로 짰어요. ' : '') + (ok.length ? '휴무 신청 ' + ok.length + '건을 반영했어요. ' : '') + (conf.length ? '겹친 신청 ' + conf.length + '일은 골라주세요. ' : '') + (ck.hard.length ? '확인할 곳이 ' + ck.hard.length + '곳 있어요.' : '모든 조건을 지켰어요.'));
+  toast((ok.freed ? '📌 칸과 휴무만 두고 근무 ' + ok.freed + '칸을 새로 짰어요. ' : '') + (ok.length ? '휴무 신청 ' + ok.length + '건을 반영했어요. ' : '') + (conf.length ? '겹친 신청 ' + conf.length + '일은 골라주세요. ' : '') + (ck.hard.length ? '확인할 곳이 ' + ck.hard.length + '곳 있어요.' : '모든 조건을 지켰어요.'));
 };
-$('#offk').onclick = () => { if (!guardEdit()) return; S.offMode = !S.offMode; render(); if (S.offMode) toast('직원 칸을 눌러 휴무를 고정하세요.'); };
+$('#offk').onclick = () => { if (!guardEdit()) return; S.offMode = S.offMode ? false : 'O'; render(); if (S.offMode) toast('휴무·A·C·D 중 고른 뒤 직원 칸을 눌러 고정하세요.'); };
 $('#undo').onclick = () => { if (!guardEdit()) return; const s = S.undo.pop(); if (!s) return; S.mon = JSON.parse(s); saveMon(); render(); };
 $('#copy').onclick = async () => {
   if (!S.cfg || !S.mon || !S.can.copy) return;
