@@ -552,6 +552,7 @@ function checks() {
       if (isW(v)) { run++; if (run > maxC) { cell[p.id + ':' + i] = maxC + '일 넘게 연속 근무'; if (!flagged) { hard.push(p.name + ' ' + m + '/' + (i + 1) + ' 연속 근무 ' + maxC + '일 초과'); flagged = true; } } }
       else { run = 0; flagged = false; }
       const pv = i ? c[i - 1] : pc[pc.length - 1];
+      if (isW(v) && v !== 'D' && isO(pv)) { cell[p.id + ':' + i] = '휴무 다음날은 D조'; hard.push(p.name + ' ' + m + '/' + (i + 1) + ' 휴무 다음날 ' + v + '조 (D조만 가능)'); }
       if (v === 'A' && pv === 'D') { cell[p.id + ':' + i] = '전날 마감 후 조식'; soft.push(p.name + ' ' + m + '/' + (i + 1) + ' 전날 마감 후 조식'); }
       if (h[i] && !isW(v)) { cell[p.id + ':' + i] = '반차인데 근무가 아님'; hard.push(p.name + ' ' + m + '/' + (i + 1) + ' 연장소진(반차)인데 근무가 아니에요'); }
     });
@@ -855,7 +856,7 @@ function genCore() {
       if (extra > 0) { const earned = D.filter((x) => x.wh && g[id][x.i] !== 'O').length; dev += Math.max(0, extra - (st[id].sub + st[id].monthly + st[id].annual + earned)) * 0.4; }
     });
     const cnt = {}; ids.forEach((id) => { cnt[id] = { A: 0, C: 0, D: 0 }; });
-    let soft = 0, short = 0, flow = 0;
+    let soft = 0, short = 0, flow = 0, aoff = 0;
     for (const x of D) {
       const d = x.i, nd = need[d];
       const offT = ids.filter((id) => g[id][d] === 'O');
@@ -874,8 +875,9 @@ function genCore() {
           for (const id of free) {
             const R = as[id], pv = d ? g[id][d - 1] : tail[id].last, nxt = d < N - 1 ? g[id][d + 1] : '';
             const offBefore = pv === 'O' || isO(pv), offAfter = nxt === 'O';
-            if (R === 'A' && pv === 'D') c += 60;
-            if (R === 'A') c += cnt[id].A * 3 - (offAfter ? 9 : 0);
+            if (R === 'A' && pv === 'D') c += 160;
+            if (R !== 'D' && offBefore) c += 700; // 휴무 다음날은 D조만
+            if (R === 'A') c += cnt[id].A * 3 - (pv === 'A' ? 8 : 0) + (offAfter ? 4 : 0);
             if (R === 'C') c += cnt[id].C * 3;
             if (R === 'D') c += cnt[id].D * 1.4 - (offBefore ? 7 : 0);
           }
@@ -894,6 +896,7 @@ function genCore() {
           if (R in cnt[id]) cnt[id][R]++;
           const pv = d ? g[id][d - 1] : tail[id].last, nxt = d < N - 1 ? g[id][d + 1] : '';
           if (R === 'A' && pv === 'D') soft++;
+          if (R !== 'D' && (pv === 'O' || isO(pv))) aoff++;
           if (nxt === 'O' && R !== 'A') flow++;
           if ((pv === 'O' || isO(pv)) && R !== 'D') flow++;
         }
@@ -906,7 +909,7 @@ function genCore() {
     const long = {}; let longPen = 0;
     ids.forEach((id) => { let r = tail[id].run, n = 0; for (let d = 0; d <= N; d++) { if (d < N && g[id][d] !== 'O') r++; else { if (r >= maxC) n++; if (r >= maxC - 1) longPen += r - maxC + 2; r = 0; } } long[id] = n; });
     pairPen += spread((id) => long[id]) * 30 + longPen * 2;
-    const score = hard * 1000 + short * 800 + dev * 150 + soft * 15 + flow * 3 + pairPen + spread((id) => wk[id]) * 8 + spread((id) => cnt[id].A) * 4 + spread((id) => cnt[id].D) * 2;
+    const score = hard * 1000 + aoff * 900 + short * 800 + dev * 150 + soft * 100 + flow * 3 + pairPen + spread((id) => wk[id]) * 8 + spread((id) => cnt[id].A) * 30 + spread((id) => cnt[id].D) * 2;
     if (!best || score < best.score) best = { score, g };
   }
   for (const id of ids) {
