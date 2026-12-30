@@ -92,6 +92,13 @@ table{border-collapse:separate;border-spacing:0}
 .balb .bn{font-size:30px;font-weight:800;color:light-dark(#00463c,#8fd9bd);line-height:1.1}.balb.z .bn{color:light-dark(#b5c0bc,#56615d)}
 .balb .bf{font-size:11px;color:var(--mute)}.balb .bf i{font-style:normal;font-weight:800;border-radius:5px;padding:0 4px;margin-left:2px}
 .balb .bf i.m{color:#c0392b;background:light-dark(#fdecea,#3d1f1c)}.balb .bf i.p{color:#1a7f4b;background:light-dark(#e6f4ee,#1d3a30)}
+#ptpk{position:fixed;inset:0;z-index:40;background:#0006;display:grid;place-items:center;padding:16px}
+#ptpk .ptbox{background:var(--bg);border-radius:18px;padding:16px;width:min(420px,100%);max-height:90vh;overflow:auto}
+#ptpk h3{margin:0}#ptpk .note{margin:2px 0 10px}
+.ptopt{display:flex;align-items:center;gap:10px;width:100%;border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:6px;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.ptopt .cell{width:34px;height:34px;font-size:15px;display:grid;place-items:center}.ptopt span{flex:1;font-weight:600}.ptopt small{color:var(--mute)}
+.ptopt.on{border:2px solid var(--g);background:light-dark(#eef8f3,#1c2e28)}
+.k.c-T.sub{box-shadow:inset 0 0 0 2px light-dark(#7a52c2,#b99cf0)}
 .c-T{background:light-dark(#e6dcf7,#4a3a66);color:light-dark(#3b2464,#eadfff)}
 .c-T.sub{box-shadow:inset 0 0 0 2px light-dark(#7a52c2,#b99cf0)}
 .cell.ptout{box-shadow:inset 0 0 0 1px light-dark(#b9a3df,#6d5a90)}
@@ -469,7 +476,7 @@ function slotCount(x) {
   const out = { bf: 0, lu: 0, di: 0 }, sh = S.cfg.shifts || {};
   const add = (s, e) => SLOTS.forEach(([k, , a, b]) => { if (covers(s, e, a, b)) out[k]++; });
   S.cfg.staff.forEach((p) => { const v = row(p.id).c[x.i]; if (isW(v) && sh[v]) add(sh[v].s, sh[v].e); });
-  ptOn(x).forEach((p) => add(p.s, p.e));
+  ptOn(x).forEach((p) => { const d = ptDay(p, x); add(d.s, d.e); });
   return out;
 }
 const slotNeed = () => ({ ...DEFAULT.slots, ...(S.cfg.slots || {}) });
@@ -491,10 +498,24 @@ function ptSetDay(id, i, on) {
 }
 function ptGenerate() {
   const D = days(); S.mon.pt = S.mon.pt || {};
-  PTS().forEach((p) => { const cur = ptRow(p.id), m = S.mon.ptm?.[p.id]; S.mon.pt[p.id] = D.map((x) => (Array.isArray(m) && m[x.i] ? cur[x.i] : ptFixed(p, x))); });
+  PTS().forEach((p) => { const cur = ptRow(p.id), m = S.mon.ptm?.[p.id]; S.mon.pt[p.id] = D.map((x) => (Array.isArray(m) && m[x.i] ? cur[x.i] : ptFixed(p, x))); D.forEach((x) => { if (!S.mon.pt[p.id][x.i] && S.mon.pts?.[p.id]?.[x.i]) ptSetSub(p.id, x.i, null); }); });
 }
 const ptTime = (p) => (p?.s && p?.e ? p.s + '–' + p.e : '');
 const ptOn = (x) => PTS().filter((p) => ptRow(p.id)[x.i]);
+/* 알바 대타 시간대: 조식(B)·런치(L)·디너(N)·직접(C). 그날만 시간을 바꿔요 */
+const PTSUB = { B: ['조', '조식 대타', '06:30', '10:30'], L: ['런', '런치 대타', '11:30', '15:00'], N: ['디', '디너 대타', '17:30', '21:30'], C: ['대', '대타', '', ''] };
+function ptDay(p, x) {
+  const on = ptRow(p.id)[x.i], fx = ptFixed(p, x), ov = on ? S.mon?.pts?.[p.id]?.[x.i] : null;
+  if (!on) return { on: false, fx };
+  if (ov && PTSUB[ov.k] && ov.s && ov.e) return { on, fx, k: ov.k, s: ov.s, e: ov.e, txt: PTSUB[ov.k][0], lab: PTSUB[ov.k][1], sub: true };
+  return { on, fx, k: '', s: p.s, e: p.e, txt: fx ? '근' : '대', lab: fx ? '근무' : '대타', sub: !fx };
+}
+const ptDayTime = (d) => (d.s && d.e ? d.s + '–' + d.e : '');
+function ptSetSub(id, i, ov) {
+  const N = daysIn(S.ym); S.mon.pts = S.mon.pts || {};
+  const a = Array.isArray(S.mon.pts[id]) && S.mon.pts[id].length === N ? S.mon.pts[id].slice() : Array(N).fill(null);
+  a[i] = ov; S.mon.pts[id] = a.some(Boolean) ? a : undefined; if (!S.mon.pts[id]) delete S.mon.pts[id];
+}
 const ptMode = () => !S.admin && !S.owner && !S.local && !!S.uid && !!ptOf(S.uid);
 const R30 = (t) => Math.round(t / 18e5) * 18e5;
 const hrsTxt = (mm) => { mm = Math.round(mm); return Math.floor(mm / 60) + '시간' + (mm % 60 ? ' ' + (mm % 60) + '분' : ''); };
@@ -1111,7 +1132,7 @@ function rPtMe() {
     if (mins) { tot += mins; nd++; }
     if (on && !fx) sub++;
     const cls = 'ml-row' + (x.i === ti ? ' today' : '') + (ti >= 0 && x.i < ti ? ' past' : '') + (on ? '' : ' off');
-    return '<div class="' + cls + '"><span class="ml-d' + (x.hol || x.dow === 0 ? ' sun' : x.dow === 6 ? ' sat' : '') + '"><b>' + x.n + '</b>' + x.wd + (x.i === ti ? '<span class="todayb">오늘</span>' : '') + '</span><i class="k ' + (on ? 'c-T' : 'c-O') + '">' + (on ? (fx ? '근무' : '대타') : '예정 없음') + '</i><span class="ml-t">' + (on ? '예정 ' + esc(ptTime(p)) : '') + (act ? (on ? '<br>' : '') + act : '') + (mins ? ' · <b>' + hrsTxt(mins) + '</b>' : '') + (warn ? ' <span class="otg use">' + warn + '</span>' : '') + (a?.ed ? ' <small>관리자 수정</small>' : '') + '</span></div>';
+    return '<div class="' + cls + '"><span class="ml-d' + (x.hol || x.dow === 0 ? ' sun' : x.dow === 6 ? ' sat' : '') + '"><b>' + x.n + '</b>' + x.wd + (x.i === ti ? '<span class="todayb">오늘</span>' : '') + '</span><i class="k ' + (on ? 'c-T' + (ptDay(p, x).sub ? ' sub' : '') : 'c-O') + '">' + (on ? ptDay(p, x).lab : '예정 없음') + '</i><span class="ml-t">' + (on ? '예정 ' + esc(ptDayTime(ptDay(p, x))) : '') + (act ? (on ? '<br>' : '') + act : '') + (mins ? ' · <b>' + hrsTxt(mins) + '</b>' : '') + (warn ? ' <span class="otg use">' + warn + '</span>' : '') + (a?.ed ? ' <small>관리자 수정</small>' : '') + '</span></div>';
   }).join('');
   const plan = r.filter(Boolean).length;
   let h = '<h2 style="margin-top:6px">' + esc(p.name) + '님 · ' + m + '월</h2>';
@@ -1179,7 +1200,7 @@ function dayView() {
     const nm = (p) => { const me = p.id === mySid(); return '<span class="nmc' + (me ? ' me' : '') + '">' + esc(p.name) + (row(p.id).h[x.i] && isW(SHW[p.id][x.i]) ? '(반)' : '') + '</span>'; };
     const line = (k, label) => { const ps = staff.filter((p) => SHW[p.id][x.i] === k); return ps.length ? '<div class="dl"><i class="k c-' + k + '">' + label + '</i><span>' + ps.map(nm).join(' ') + '</span></div>' : ''; };
     const offs = staff.filter((p) => isO(SHW[p.id][x.i]));
-    return '<div class="dcard' + (x.i === ti ? ' today' : '') + (ti >= 0 && x.i < ti ? ' past' : '') + '"><div class="dh"><b>' + m + '/' + x.n + '</b><span class="' + (x.hol || x.dow === 0 ? 'sun' : x.dow === 6 ? 'sat' : '') + '">' + x.wd + '요일</span>' + (x.hol ? '<small>' + esc(x.hol) + '</small>' : '') + (x.i === ti ? '<span class="st ok">오늘</span>' : '') + (x.low ? '<small>3명 운영</small>' : '') + '</div>' + line('A', 'A조') + line('B', 'B조') + line('C', 'C조') + line('D', 'D조') + (() => { const pts = ptOn(x); return pts.length ? '<div class="dl"><i class="k c-T">알바</i><span>' + pts.map((p) => '<span class="nmc' + (p.id === S.uid ? ' me' : '') + '">' + esc(p.name) + ' ' + esc(ptTime(p)) + (ptFixed(p, x) ? '' : '(대타)') + '</span>').join(' ') + '</span></div>' : ''; })() + (offs.length ? '<div class="dl"><i class="k c-O">휴무</i><span>' + offs.map((p) => { const v = SHW[p.id][x.i]; return '<span class="nmc' + (p.id === mySid() ? ' me' : '') + '">' + esc(p.name) + (v !== 'O' ? '(' + CODES[v].l + ')' : '') + '</span>'; }).join(' ') + '</span></div>' : '') + '</div>';
+    return '<div class="dcard' + (x.i === ti ? ' today' : '') + (ti >= 0 && x.i < ti ? ' past' : '') + '"><div class="dh"><b>' + m + '/' + x.n + '</b><span class="' + (x.hol || x.dow === 0 ? 'sun' : x.dow === 6 ? 'sat' : '') + '">' + x.wd + '요일</span>' + (x.hol ? '<small>' + esc(x.hol) + '</small>' : '') + (x.i === ti ? '<span class="st ok">오늘</span>' : '') + (x.low ? '<small>3명 운영</small>' : '') + '</div>' + line('A', 'A조') + line('B', 'B조') + line('C', 'C조') + line('D', 'D조') + (() => { const pts = ptOn(x); return pts.length ? '<div class="dl"><i class="k c-T">알바</i><span>' + pts.map((p) => { const d = ptDay(p, x); return '<span class="nmc' + (p.id === S.uid ? ' me' : '') + '">' + esc(p.name) + ' ' + esc(ptDayTime(d)) + (d.sub ? '(' + d.lab + ')' : '') + '</span>'; }).join(' ') + '</span></div>' : ''; })() + (offs.length ? '<div class="dl"><i class="k c-O">휴무</i><span>' + offs.map((p) => { const v = SHW[p.id][x.i]; return '<span class="nmc' + (p.id === mySid() ? ' me' : '') + '">' + esc(p.name) + (v !== 'O' ? '(' + CODES[v].l + ')' : '') + '</span>'; }).join(' ') + '</span></div>' : '') + '</div>';
   }).join('');
   return h + '</div>';
 }
@@ -1199,7 +1220,7 @@ function balCard(p, st, m) {
     (s.st.monthly || n.M || s.end.monthly ? '<div class="balc" style="grid-template-columns:1fr auto"><div class="bw"><small>' + esc(p.name) + ' 월차</small></div>' + box('월차', s.st.monthly, 0, '', n.M, s.end.monthly, true) + '</div>' : '');
 }
 /* 배포: 관리자가 '배포하기'를 눌러야 직원 앱에 보여요 (직원은 months/의 pub만 받아요) */
-const pubSnap = () => { const m = S.mon || {}; return clone({ cells: m.cells || {}, half: m.half || {}, fixed: m.fixed || {}, low: m.low || [], lowAuto: m.lowAuto || [], pt: m.pt || {}, ptm: m.ptm || {}, end: m.end || {} }); };
+const pubSnap = () => { const m = S.mon || {}; return clone({ cells: m.cells || {}, half: m.half || {}, fixed: m.fixed || {}, low: m.low || [], lowAuto: m.lowAuto || [], pt: m.pt || {}, ptm: m.ptm || {}, pts: m.pts || {}, end: m.end || {} }); };
 function pubState() {
   if (!S.mon) return 'none';
   if (!S.mon.pub) return 'never';
@@ -1213,6 +1234,35 @@ function pubBanner() {
   if (st === 'same') return '<div class="openban"><b>' + m + '월 근무표 배포됨</b><span class="note">' + when + ' · 직원 앱에 지금 이 근무표가 보여요.</span></div>';
   if (st === 'dirty') return '<div class="openban" style="border-color:#c98a00"><b>배포 안 된 수정이 있어요</b><span class="note">직원 앱에는 ' + when + ' 배포본이 보여요. 다 고친 뒤 위쪽 "배포하기"를 눌러 주세요.</span></div>';
   return '<div class="openban" style="border-color:#c98a00"><b>' + m + '월 근무표는 아직 배포 전이에요</b><span class="note">직원 앱에는 안 보여요. 다 짠 뒤 위쪽 "배포하기"를 누르면 보여요.</span></div>';
+}
+function openPtPick(id, i) {
+  const p = ptOf(id), x = days()[i]; if (!p || !x) return;
+  const d = ptDay(p, x), m = parseYm(S.ym).m;
+  const opt = (v, badge, label, time, on) => '<button class="ptopt' + (on ? ' on' : '') + '" data-ptv="' + v + '"><b class="cell c-' + (v === 'off' ? 'E' : 'T' + (v === 'F' ? '' : ' sub')) + '">' + badge + '</b><span>' + label + '</span><small>' + time + '</small></button>';
+  const cur = d.on ? (d.k || 'F') : 'off';
+  let dlg = $('#ptpk'); if (!dlg) { dlg = document.createElement('div'); dlg.id = 'ptpk'; document.body.appendChild(dlg); }
+  dlg.innerHTML = '<div class="ptbox" role="dialog" aria-label="알바 근무 고르기"><h3>' + esc(p.name) + ' · ' + m + '/' + x.n + '(' + x.wd + ')</h3><p class="note">어느 시간대로 일하나요?</p>' +
+    opt('F', ptFixed(p, x) ? '근' : '대', ptFixed(p, x) ? '고정 근무' : '기본 시간 대타', ptTime(p), cur === 'F') +
+    ['B', 'L', 'N'].map((k) => opt(k, PTSUB[k][0], PTSUB[k][1], PTSUB[k][2] + '~' + PTSUB[k][3], cur === k)).join('') +
+    opt('C', '대', '시간 직접 입력', cur === 'C' ? esc(d.s + '~' + d.e) : '예: 15:00~21:00', cur === 'C') +
+    opt('off', '·', '이날 빼기', '', cur === 'off') + '<button class="btn sub" data-ptv="x" style="width:100%;margin-top:6px">닫기</button></div>';
+  dlg.hidden = false;
+  dlg.onclick = (e) => {
+    const b = e.target.closest('[data-ptv]'); if (!b && e.target !== dlg) return;
+    const v = b ? b.dataset.ptv : 'x';
+    if (v === 'x') { dlg.hidden = true; return; }
+    snapUndo();
+    if (v === 'off') { ptSetDay(id, i, false); ptSetSub(id, i, null); }
+    else if (v === 'F') { ptSetDay(id, i, true); ptSetSub(id, i, null); }
+    else if (v === 'C') {
+      const t = prompt('일하는 시간을 넣어 주세요 (예: 15:00~21:00)', d.s && d.e ? d.s + '~' + d.e : '');
+      const mt = String(t || '').match(/^\s*(\d{1,2}):?(\d{2})\s*[~\-–]\s*(\d{1,2}):?(\d{2})\s*$/);
+      if (!mt) { if (t) toast('시간 형식이 맞지 않아요. 예: 15:00~21:00'); S.undo.pop(); return; }
+      const hh = (h, mi) => String(Math.min(23, +h)).padStart(2, '0') + ':' + String(Math.min(59, +mi)).padStart(2, '0');
+      ptSetDay(id, i, true); ptSetSub(id, i, { k: 'C', s: hh(mt[1], mt[2]), e: hh(mt[3], mt[4]) });
+    } else { ptSetDay(id, i, true); ptSetSub(id, i, { k: v, s: PTSUB[v][2], e: PTSUB[v][3] }); }
+    dlg.hidden = true; saveMon(); render(); document.querySelector('[data-pt="' + id + '"][data-d="' + i + '"]')?.focus();
+  };
 }
 function rGrid() {
   const el = $('#v-grid');
@@ -1246,12 +1296,12 @@ function rGrid() {
       return '<td' + (x.dow === 1 ? ' class="dsep"' : '') + '><button class="cell c-' + (v || 'E') + (txt.length > 1 ? ' two' : '') + (f[x.i] && v ? ' fx' : '') + (w ? ' wn' : '') + (rq ? ' rq' : '') + '" data-p="' + esc(p.id) + '" data-d="' + x.i + '" aria-label="' + lab + '" title="' + lab + '"' + (S.can.edit ? '' : ' disabled') + '>' + txt + '</button></td>';
     }).join('') + '</tr>';
   }).join('');
-  if (PTS().length) h += '<tr class="pthr"><th class="nm" scope="row">알바</th><td colspan="' + D.length + '">' + (S.can.edit ? '칸을 누르면 근무(근)와 빠짐이 바뀌어요. 대=대타, 빠=고정 요일인데 빠짐' : '근=근무, 대=대타') + '</td></tr>' + PTS().map((p) => {
+  if (PTS().length) h += '<tr class="pthr"><th class="nm" scope="row">알바</th><td colspan="' + D.length + '">' + (S.can.edit ? '칸을 누르면 근무·대타 시간대를 골라요. 근=고정 근무, 조·런·디=조식·런치·디너 대타, 대=대타, 빠=고정일인데 빠짐' : '근=근무, 조·런·디=조식·런치·디너 대타') + '</td></tr>' + PTS().map((p) => {
     const r = ptRow(p.id);
     return '<tr><th class="nm" scope="row">' + (p.name ? esc(p.name) : '<span style="color:#c0392b">이름 없음</span>') + '<small title="' + esc(ptTime(p)) + '">' + (ptTime(p) ? esc(p.s) + '~ · ' : '시간 없음 · ') + r.filter(Boolean).length + '일</small></th>' + D.map((x) => {
-      const on = r[x.i], fx = ptFixed(p, x), sub = on && !fx, out = !on && fx;
-      const txt = on ? (sub ? '대' : '근') : out ? '빠' : '·';
-      const lab = esc(p.name) + ' ' + x.n + '일 ' + (on ? (sub ? '대타 근무' : '근무') : out ? '고정 근무일인데 빠짐' : '근무 없음');
+      const dd = ptDay(p, x), on = dd.on, fx = dd.fx, sub = on && dd.sub, out = !on && fx;
+      const txt = on ? dd.txt : out ? '빠' : '·';
+      const lab = esc(p.name) + ' ' + x.n + '일 ' + (on ? dd.lab + ' ' + ptDayTime(dd) : out ? '고정 근무일인데 빠짐' : '근무 없음');
       return '<td' + (x.dow === 1 ? ' class="dsep"' : '') + '><button class="cell ' + (on ? 'c-T' + (sub ? ' sub' : '') : 'c-E' + (out ? ' ptout' : '')) + '" data-pt="' + esc(p.id) + '" data-d="' + x.i + '" aria-label="' + lab + '" title="' + lab + '"' + (S.can.edit ? '' : ' disabled') + '>' + txt + '</button></td>';
     }).join('') + '</tr>';
   }).join('');
@@ -1574,11 +1624,11 @@ function exportSched() {
     const r1 = D.map((x) => {
       const off = staff.filter((p) => isO(SH[p.id][x.i])).map((p) => p.name + (SH[p.id][x.i] !== 'O' ? '(' + CODES[SH[p.id][x.i]].l + ')' : '')).join(', ');
       const notes = [x.low ? '정직원 3명 운영' : '', ...staff.filter((p) => row(p.id).h[x.i] && isW(row(p.id).c[x.i])).map((p) => p.name + ' 연장소진(반차)')].filter(Boolean).join(', ');
-      const pt = ptOn(x).map((p) => p.name + (ptFixed(p, x) ? '' : '(대타)')).join(', ');
+      const pt = ptOn(x).map((p) => { const d = ptDay(p, x); return p.name + (d.sub ? '(' + d.lab + ' ' + ptDayTime(d) + ')' : ''); }).join(', ');
       return [m + '/' + x.n, x.wd, x.hol, names(x, (v) => v === 'A'), names(x, (v) => v === 'C'), names(x, (v) => v === 'D'), names(x, (v) => v === 'B'), pt, off, notes];
     });
     X.utils.book_append_sheet(wb, sheet(X, '보테가 ' + y + '년 ' + m + '월 근무표', ['날짜', '요일', '공휴일', 'A조', 'C조', 'D조', 'B조', '알바', '휴무·휴가', '비고'], r1, [8, 6, 12, 14, 14, 20, 12, 16, 28, 28]), '근무표');
-    const r2 = staff.map((p) => [p.name, ...D.map((x) => { const v = SH[p.id][x.i]; return v ? (isW(v) ? v : CODES[v].l) + (row(p.id).h[x.i] && isW(v) ? '(반차)' : '') : ''; })]).concat(PTS().map((p) => { const r = ptRow(p.id); return [p.name + '(알바)', ...D.map((x) => (r[x.i] ? (ptFixed(p, x) ? ptTime(p) : '대타 ' + ptTime(p)) : ''))]; }));
+    const r2 = staff.map((p) => [p.name, ...D.map((x) => { const v = SH[p.id][x.i]; return v ? (isW(v) ? v : CODES[v].l) + (row(p.id).h[x.i] && isW(v) ? '(반차)' : '') : ''; })]).concat(PTS().map((p) => [p.name + '(알바)', ...D.map((x) => { const d = ptDay(p, x); return d.on ? (d.sub ? d.lab + ' ' : '') + ptDayTime(d) : ''; })]));
     X.utils.book_append_sheet(wb, sheet(X, '보테가 ' + y + '년 ' + m + '월 직원별 달력', ['이름', ...D.map((x) => x.n + '(' + x.wd + ')')], r2, [10, ...D.map(() => 7)]), '직원별 달력');
     const r3 = staff.map((p) => { const s = st[p.id]; return [p.name, p.role, s.work, s.off, s.wk, s.n.A, s.n.C, s.n.D, s.n.B, s.n.H, s.n.V, s.n.K, s.n.P, s.h, s.st.sub, s.earned + s.missing, s.n.S, s.end.sub, s.st.annual, s.n.Y, s.end.annual, s.st.monthly, s.n.M, s.end.monthly]; });
     X.utils.book_append_sheet(wb, sheet(X, '보테가 ' + y + '년 ' + m + '월 직원별 합계', ['이름', '직급', '근무일', '휴무', '주말 휴무', 'A조', 'C조', 'D조', 'B조', '연장소진 반차', '휴가', '병가', '특별휴가', '근무 시간', '대체 시작', '대체 발생', '대체 사용', '대체 이월', '연차 시작', '연차 사용', '연차 남음', '월차 시작', '월차 사용', '월차 남음'], r3), '직원별 합계');
@@ -1741,7 +1791,7 @@ $('#v-grid').addEventListener('click', (e) => {
   const rj = e.target.closest('[data-rejday]');
   if (rj) { if (!S.can.appr) return; const d = +rj.dataset.rejday; reqsOf(S.ym).filter((r) => r.d === d && r.st === 'wait' && AUTO.includes(r.k)).forEach(reject); saveMon(); flushSt(); render(); return; }
   const ptc = e.target.closest('[data-pt]');
-  if (ptc) { if (S.can.edit && S.mon) { const id = ptc.dataset.pt, i = +ptc.dataset.d; snapUndo(); ptSetDay(id, i, !ptRow(id)[i]); saveMon(); render(); document.querySelector('[data-pt="' + id + '"][data-d="' + i + '"]')?.focus(); } return; }
+  if (ptc) { if (S.can.edit && S.mon) openPtPick(ptc.dataset.pt, +ptc.dataset.d); return; }
   const c = e.target.closest('.cell'); if (c) { if (S.can.edit) openPk(c); return; }
   const l = e.target.closest('[data-low]');
   if (l && S.can.edit && wk4() && days()[+l.dataset.low]?.we && !days()[+l.dataset.low]?.low) { toast('주말은 4명 운영이에요. 규칙 탭에서 바꿀 수 있어요.'); return; }
@@ -1881,7 +1931,7 @@ $('#copy').onclick = async () => {
     const by = (k) => S.cfg.staff.filter((p) => row(p.id).c[x.i] === k).map((p) => p.name + (row(p.id).h[x.i] ? '(연장소진 반차)' : ''));
     const off = S.cfg.staff.filter((p) => isO(SH[p.id][x.i])).map((p) => p.name + (SH[p.id][x.i] !== 'O' ? '(' + CODES[SH[p.id][x.i]].l + ')' : ''));
     const parts = ['A', 'B', 'C', 'D'].map((k) => (by(k).length ? k + ' ' + by(k).join(', ') : '')).filter(Boolean);
-    const pt = ptOn(x).map((p) => p.name + (ptFixed(p, x) ? '' : '(대타)'));
+    const pt = ptOn(x).map((p) => { const d = ptDay(p, x); return p.name + (d.sub ? '(' + d.lab + ')' : ''); });
     if (pt.length) parts.push('알바 ' + pt.join(', '));
     if (off.length) parts.push('휴무 ' + off.join(', '));
     lines.push(m + '/' + x.n + '(' + x.wd + ')' + (x.hol ? ' ' + x.hol : '') + '  ' + parts.join(' · '));
