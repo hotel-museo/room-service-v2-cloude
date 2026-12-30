@@ -81,6 +81,17 @@ table{border-collapse:separate;border-spacing:0}
 .c-E{background:var(--soft);color:var(--mute);font-weight:500}
 .slotc span{display:block;font-size:12px;line-height:1.25;font-variant-numeric:tabular-nums}.slotc span.bad{color:#c0392b;font-weight:800}
 [data-theme=dark] .slotc span.bad{color:#ff8a7a}
+.balgrid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));margin:8px 0 16px}
+.balc{background:var(--bg);border:1px solid var(--tl);border-radius:16px;padding:14px;display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center}
+.balc .bw b{display:block;font-size:18px}.balc .bw small{color:var(--mute);font-size:13px}
+.balc .bt{font-size:26px;font-weight:800;line-height:1.1}.balc .bt small{font-size:14px;margin-left:1px}
+.balc .chs{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}.balc .chs span{font-size:12px;font-weight:700;border-radius:999px;padding:1px 8px;background:var(--soft);color:var(--mute)}
+.balc .chs .s{background:light-dark(#e6f4ee,#1d3a30);color:light-dark(#0b6b4c,#a9e2c9)}.balc .chs .y{background:light-dark(#fff0d6,#3d3015);color:light-dark(#8a5a00,#f3d08e)}
+.balb{background:light-dark(#eef8f3,#1c2e28);border-radius:12px;padding:8px 10px;text-align:center;min-width:104px}
+.balb.z{background:var(--soft)}.balb .bl{font-size:12px;color:var(--mute);font-weight:600}
+.balb .bn{font-size:30px;font-weight:800;color:light-dark(#00463c,#8fd9bd);line-height:1.1}.balb.z .bn{color:light-dark(#b5c0bc,#56615d)}
+.balb .bf{font-size:11px;color:var(--mute)}.balb .bf i{font-style:normal;font-weight:800;border-radius:5px;padding:0 4px;margin-left:2px}
+.balb .bf i.m{color:#c0392b;background:light-dark(#fdecea,#3d1f1c)}.balb .bf i.p{color:#1a7f4b;background:light-dark(#e6f4ee,#1d3a30)}
 .c-T{background:light-dark(#e6dcf7,#4a3a66);color:light-dark(#3b2464,#eadfff)}
 .c-T.sub{box-shadow:inset 0 0 0 2px light-dark(#7a52c2,#b99cf0)}
 .cell.ptout{box-shadow:inset 0 0 0 1px light-dark(#b9a3df,#6d5a90)}
@@ -1137,7 +1148,7 @@ function rMe() {
     const v = c[x.i], cls = 'ml-row' + (x.i === ti ? ' today' : '') + (ti >= 0 && x.i < ti ? ' past' : '') + (x.i === ti - 1 ? ' yd' : '') + (isW(v) ? '' : ' off') + (x.dow === 1 && x.i ? ' wk' : '');
     return '<div class="' + cls + '"' + (x.key <= todayStr ? ' data-qopen="' + x.key + '" role="button" tabindex="0" aria-label="' + m + '월 ' + x.n + '일 연장·소진 입력"' : '') + '><span class="ml-d' + (x.hol || x.dow === 0 ? ' sun' : x.dow === 6 ? ' sat' : '') + '"><b>' + x.n + '</b>' + x.wd + (x.i === ti ? '<span class="todayb">오늘</span>' : '') + '</span><i class="k c-' + (v || 'E') + '">' + lab(v) + '</i><span class="ml-t">' + (tm(v) || '') + (h[x.i] && isW(v) ? ' · 연장소진(반차)' : '') + (x.hol ? ' <small>' + esc(x.hol) + '</small>' : '') + otTag(x.i) + (x.i === ti ? ' <span class="qhint">+ 연장·소진</span>' : '') + '</span></div>';
   }).join('') + '</div>';
-  html += '<p class="note">' + m + '월 말 남는 휴가: 대체휴무 ' + st.end.sub + '일 · 연차 ' + st.end.annual + '일 · 월차 ' + st.end.monthly + '일</p>';
+  if (has) { const all = stats(); html += '<h2 style="margin-top:14px">' + m + '월 휴가 잔여</h2><div class="balgrid">' + balCard(p, all, m) + '</div>'; }
   if (has) html += '<div class="cal">' + WD.map((w, i) => '<div class="wh' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') + '">' + w + '</div>').join('') + '<div></div>'.repeat(D[0].dow) + D.map((x) => {
     const v = c[x.i], k = CODES[v], t = isW(v) ? (sh[v]?.s || '') + '–' + (sh[v]?.e || '') : '';
     return '<div class="dd' + (x.hol || x.dow === 0 ? ' sun' : x.dow === 6 ? ' sat' : '') + (x.key === todayStr ? ' today' : '') + '"' + (x.key <= todayStr ? ' data-qopen="' + x.key + '" role="button" tabindex="0" aria-label="' + m + '월 ' + x.n + '일 연장·소진 입력"' : '') + '><b>' + x.n + (x.key === todayStr ? ' <span class="todayb">오늘</span>' : '') + '</b>' + (k ? '<i class="k c-' + v + '">' + esc(k.l.replace(' (마감)', '')) + '</i>' : '') + (t ? '<small>' + t + '</small>' : '') + (h[x.i] ? '<small>연장소진(반차)</small>' : '') + otTag(x.i) + (x.hol ? '<small>' + esc(x.hol) + '</small>' : '') + '</div>';
@@ -1165,6 +1176,21 @@ function dayView() {
     return '<div class="dcard' + (x.i === ti ? ' today' : '') + (ti >= 0 && x.i < ti ? ' past' : '') + '"><div class="dh"><b>' + m + '/' + x.n + '</b><span class="' + (x.hol || x.dow === 0 ? 'sun' : x.dow === 6 ? 'sat' : '') + '">' + x.wd + '요일</span>' + (x.hol ? '<small>' + esc(x.hol) + '</small>' : '') + (x.i === ti ? '<span class="st ok">오늘</span>' : '') + (x.low ? '<small>3명 운영</small>' : '') + '</div>' + line('A', 'A조') + line('B', 'B조') + line('C', 'C조') + line('D', 'D조') + (() => { const pts = ptOn(x); return pts.length ? '<div class="dl"><i class="k c-T">알바</i><span>' + pts.map((p) => '<span class="nmc' + (p.id === S.uid ? ' me' : '') + '">' + esc(p.name) + ' ' + esc(ptTime(p)) + (ptFixed(p, x) ? '' : '(대타)') + '</span>').join(' ') + '</span></div>' : ''; })() + (offs.length ? '<div class="dl"><i class="k c-O">휴무</i><span>' + offs.map((p) => { const v = SHW[p.id][x.i]; return '<span class="nmc' + (p.id === mySid() ? ' me' : '') + '">' + esc(p.name) + (v !== 'O' ? '(' + CODES[v].l + ')' : '') + '</span>'; }).join(' ') + '</span></div>' : '') + '</div>';
   }).join('');
   return h + '</div>';
+}
+/* 휴가 잔여 카드: 지난달 남음 → 이번 달 생김(+)/사용(−) → 이번 달 말 남음 */
+function balCard(p, st, m) {
+  const s = st[p.id], n = s.n, g = (v) => String(Math.round(v * 10) / 10);
+  const chips = [['O', '일반', ''], ['S', '대체', 's'], ['M', '월차', 'y'], ['Y', '연차', 'y'], ['X', '소진', ''], ['V', '휴가', ''], ['K', '병가', ''], ['P', '특별', '']].filter(([k]) => n[k]).map(([k, l, c]) => '<span class="' + c + '">' + l + ' ' + n[k] + '</span>').join('');
+  const box = (label, start, plus, plusLab, minus, end, show) => {
+    if (!show) return '';
+    const f = (start ? '지난달 ' + g(start) + ' ' : '') + (plus ? '<i class="p">+' + g(plus) + ' ' + plusLab + '</i>' : '') + (minus ? '<i class="m">−' + g(minus) + ' 사용</i>' : '') || (end ? '그대로' : '없음');
+    return '<div class="balb' + (end ? '' : ' z') + '"><div class="bl">' + label + ' 남음</div><div class="bn">' + g(end) + '</div><div class="bf">' + f + '</div></div>';
+  };
+  return '<div class="balc"><div class="bw"><b>' + esc(p.name) + '</b><small>' + esc(p.role || '') + '</small><div class="bt">' + s.off + '<small>일 휴무</small></div><div class="chs">' + chips + '</div></div>' +
+    box('대체휴무', s.st.sub, s.earned + s.missing, '생김', n.S, s.end.sub, true) +
+    box('연차', s.st.annual, 0, '', n.Y, s.end.annual, true) +
+    (s.st.monthly || n.M || s.end.monthly ? '' : '') + '</div>' +
+    (s.st.monthly || n.M || s.end.monthly ? '<div class="balc" style="grid-template-columns:1fr auto"><div class="bw"><small>' + esc(p.name) + ' 월차</small></div>' + box('월차', s.st.monthly, 0, '', n.M, s.end.monthly, true) + '</div>' : '');
 }
 /* 배포: 관리자가 '배포하기'를 눌러야 직원 앱에 보여요 (직원은 months/의 pub만 받아요) */
 const pubSnap = () => { const m = S.mon || {}; return clone({ cells: m.cells || {}, half: m.half || {}, fixed: m.fixed || {}, low: m.low || [], lowAuto: m.lowAuto || [], pt: m.pt || {}, ptm: m.ptm || {}, end: m.end || {} }); };
@@ -1231,6 +1257,7 @@ function rGrid() {
   if (!S.can.edit) {}
   else if (ck.hard.length || ck.soft.length) h += '<ul class="warns">' + ck.hard.map((t) => '<li>' + esc(t) + '</li>').join('') + ck.soft.map((t) => '<li class="soft">되도록 피할 것: ' + esc(t) + '</li>').join('') + '</ul>';
   else if (ck.any) h += '<ul class="warns"><li class="soft">모든 조건을 지켰어요.</li></ul>';
+  if (S.can.sum) h += '<h2>' + m + '월 휴가 잔여 <span class="note">(남음 = 지난달 남음 + 생김 − 사용)</span></h2><div class="balgrid">' + staff.map((p) => balCard(p, st, m)).join('') + '</div>';
   if (S.can.sum) h += '<h2>직원별 합계</h2><div class="scroll"><table class="tbl"><thead><tr><th>이름</th><th>근무</th><th>휴무</th><th>주말 휴무</th><th>A조</th><th>C조</th><th>D조</th><th>B조</th><th>휴가·병가·특별</th><th>' + (+S.cfg.maxConsec || 6) + '일 연속</th><th>근무 시간</th></tr></thead><tbody>' + staff.map((p) => { const s = st[p.id]; return '<tr><td>' + esc(p.name) + '</td>' + [s.work, s.off, s.wk, s.n.A, s.n.C, s.n.D, s.n.B, s.n.V + s.n.K + s.n.P, s.long + '번', fmtH(s.h)].map((v) => '<td class="n">' + v + '</td>').join('') + '</tr>'; }).join('') + '</tbody></table></div>';
   if (S.can.bal) {
   h += '<h2>휴가 잔여</h2><p class="note">시작 잔여는 전달 이월이 자동으로 들어가요. 연차·월차가 새로 생기면 직접 고쳐주세요. 기본 휴무를 다 못 쉰 날은 대체휴무로 이월돼요.</p>';
