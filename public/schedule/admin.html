@@ -554,6 +554,7 @@ function checks() {
       else { run = 0; flagged = false; }
       const pv = i ? c[i - 1] : pc[pc.length - 1];
       if (isW(v) && v !== 'D' && isO(pv)) { cell[p.id + ':' + i] = '휴무 다음날은 D조'; hard.push(p.name + ' ' + m + '/' + (i + 1) + ' 휴무 다음날 ' + v + '조 (D조만 가능)'); }
+      if (i >= 2 && isO(v) && isO(c[i - 2]) && !isO(c[i - 1])) { cell[p.id + ':' + i] = '퐁당 휴무 (휴무-근무-휴무)'; soft.push(p.name + ' ' + m + '/' + (i - 1) + '~' + (i + 1) + ' 퐁당 휴무'); }
       if (v === 'A' && pv === 'D') { cell[p.id + ':' + i] = '전날 마감 후 조식'; soft.push(p.name + ' ' + m + '/' + (i + 1) + ' 전날 마감 후 조식'); }
       if (h[i] && !isW(v)) { cell[p.id + ':' + i] = '반차인데 근무가 아님'; hard.push(p.name + ' ' + m + '/' + (i + 1) + ' 연장소진(반차)인데 근무가 아니에요'); }
     });
@@ -869,6 +870,9 @@ function genCore() {
           else if (owe > 0 && rem <= owe) s -= 120; }
         if (x.we) s += (wkT - wk[id]) * 2.5;
         const y1 = d > 0 && g[id][d - 1] === 'O', y2 = d > 1 && g[id][d - 2] === 'O';
+        const fxPrev = (k) => d - k >= 0 && fx[id][d - k] && isO(fx[id][d - k]);
+        if (!y1 && (y2 || fxPrev(2))) s -= 30; // 퐁당 휴무(휴-근-휴)는 되도록 피해요
+        if (d + 2 < N && !(fx[id][d + 1] && isO(fx[id][d + 1])) && fx[id][d + 2] && isO(fx[id][d + 2])) s -= 30;
         if (y1 && y2) s -= 60; else if (y1) s += urgent ? -30 : pairs[id] < 1 ? 14 : pairs[id] < 2 ? 4 : -20;
         return { id, s };
       }).sort((a, b) => b.s - a.s);
@@ -940,7 +944,7 @@ function genCore() {
       ['A', 'C', 'D'].forEach((r) => { short += Math.max(0, nd[r] - got[r]); });
     }
     const spread = (f) => { const v = ids.map(f); return Math.max(...v) - Math.min(...v); };
-    let pairPen = 0; ids.forEach((id) => { if (pairs[id] === 0) pairPen += 25; if (pairs[id] > 2) pairPen += (pairs[id] - 2) * 10; });
+    let pairPen = 0; ids.forEach((id) => { if (pairs[id] === 0) pairPen += 25; if (pairs[id] > 2) pairPen += (pairs[id] - 2) * 10; for (let d = 2; d < N; d++) if (g[id][d] === 'O' && g[id][d - 2] === 'O' && g[id][d - 1] !== 'O') pairPen += 40; });
     const long = {}; let longPen = 0;
     ids.forEach((id) => { let r = tail[id].run, n = 0; for (let d = 0; d <= N; d++) { if (d < N && g[id][d] !== 'O') r++; else { if (r >= maxC) n++; if (r >= maxC - 1) longPen += r - maxC + 2; r = 0; } } long[id] = n; });
     pairPen += spread((id) => long[id]) * 30 + longPen * 2;
