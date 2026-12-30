@@ -562,8 +562,8 @@ function checks() {
     D.forEach((x) => { if (ids.some((id) => !row(id).c[x.i])) return; const sc = slotCount(x); SLOTS.forEach(([k]) => { if (sc[k] < (+sn[k] || 0)) short[k].push(m + '/' + x.n); }); });
     SLOTS.forEach(([k, nm]) => { const l = short[k]; if (l.length) hard.push(nm + ' 인원 부족 ' + l.length + '일 (알바 포함 ' + sn[k] + '명 기준): ' + (l.length > 8 ? l.slice(0, 8).join(', ') + ' 외' : l.join(', ')) + (l.length === D.length ? ' — 알바 등록·요일을 확인해 주세요' : '')); }); }
   { const { minT, maxOff } = offRule(), ss = stats();
-    for (const p of cfg.staff) { if (row(p.id).c.some((v) => !v)) continue; const o = ss[p.id].off;
-      if (o < minT) soft.push(p.name + ' 휴무 ' + o + '일 (최소 ' + minT + '일)'); else if (o > maxOff) soft.push(p.name + ' 휴무 ' + o + '일 (최대 ' + maxOff + '일)'); } }
+    for (const p of cfg.staff) { if (row(p.id).c.some((v) => !v)) continue; const o = ss[p.id].off, mt = offT(p.id);
+      if (o < mt) soft.push(p.name + ' 휴무 ' + o + '일 (최소 ' + mt + '일)'); else if (o > maxOff) soft.push(p.name + ' 휴무 ' + o + '일 (최대 ' + maxOff + '일)'); } }
   return { day, cell, hard, soft, any };
 }
 
@@ -734,6 +734,8 @@ const shown = (id) => orderOffs(row(id).c.slice());
 /* ---------- generator ---------- */
 function combos(a, k) { if (k <= 0) return [[]]; if (a.length < k) return []; const [h, ...t] = a; return combos(t, k - 1).map((c) => [h, ...c]).concat(combos(t, k)); }
 const wk4 = () => S.cfg?.weekend4 !== false; // 주말(토·일)은 무조건 4명
+/* 직원별 월 휴무 목표 (비우면 규칙 탭의 최소 휴무) */
+const offT = (id) => { const { minT, maxOff } = offRule(), v = +S.cfg.staff.find((p) => p.id === id)?.offT || 0; return v > 0 ? Math.min(v, Math.max(maxOff, v)) : minT; };
 const offRule = () => { const c = S.cfg, base = +c.baseOff || 6, minT = Math.max(base, +c.minOff || base); return { base, minT, maxOff: Math.max(minT, +c.maxOff || minT) }; };
 const needSum = (n) => (+n?.A || 0) + (+n?.C || 0) + (+n?.D || 0);
 /* 모든 정직원이 최소 휴무를 채울 수 있게 "3명 운영일"을 자동으로 정해요 (월~목, 고르게). 관리자가 직접 누른 날은 그대로 둬요. */
@@ -749,6 +751,7 @@ function autoLow() {
     const { base, minT, maxOff } = offRule();
     const fxB = Array(N).fill(0); let want = 0;
     ids.forEach((id) => {
+      const minT = offT(id);
       const { c, f } = row(id); let o = 0, ex = 0;
       c.forEach((v, i) => { if (!(f[i] && v)) return; if (isO(v)) o++; if (isExtra(v)) ex++; if (v === 'B') fxB[i]++; });
       want += Math.max(o, Math.min(Math.max(minT, base + ex), maxOff));
@@ -808,13 +811,13 @@ function genCore() {
   const st = {}; ids.forEach((id) => { st[id] = startBal(id); });
   const fxOff = {}, fxExtra = {}; ids.forEach((id) => { fxOff[id] = fx[id].filter((v) => isO(v)).length; fxExtra[id] = fx[id].filter((v) => isExtra(v)).length; });
   // 한 달 휴무 합계(연차·월차 등 포함)는 최소 minT ~ 최대 maxOff. 직접 정한 휴무가 더 많으면 그대로 둬요.
-  const T = {}; ids.forEach((id) => { T[id] = Math.max(fxOff[id], Math.min(Math.max(minT, base + fxExtra[id]), maxOff)); });
+  const T = {}, tgt = {}; ids.forEach((id) => { tgt[id] = offT(id); T[id] = Math.max(fxOff[id], Math.min(Math.max(tgt[id], base + fxExtra[id]), Math.max(maxOff, tgt[id]))); });
   let E = total - ids.reduce((a, id) => a + T[id], 0);
   const whn = D.filter((x) => x.wh).length;
   const pool = (id) => st[id].sub + st[id].monthly + st[id].annual + whn * 0.8 - (T[id] - base - fxExtra[id]);
   let guard = 999;
-  while (E > 0 && guard--) { const c = ids.filter((id) => T[id] < Math.max(maxOff, fxOff[id])).sort((a, b) => pool(b) - pool(a) || Math.random() - 0.5)[0]; if (!c) break; T[c]++; E--; }
-  while (E < 0 && guard--) { const c = ids.filter((id) => T[id] > fxOff[id] && T[id] > minT).sort((a, b) => (T[b] - fxExtra[b]) - (T[a] - fxExtra[a]) || Math.random() - 0.5)[0] || ids.filter((id) => T[id] > fxOff[id]).sort((a, b) => (T[b] - fxExtra[b]) - (T[a] - fxExtra[a]) || Math.random() - 0.5)[0]; if (!c) break; T[c]--; E++; }
+  while (E > 0 && guard--) { const c = ids.filter((id) => T[id] < Math.max(maxOff, fxOff[id]) && !(+S.cfg.staff.find((p) => p.id === id)?.offT > 0 && T[id] >= tgt[id] && ids.some((o) => !(+S.cfg.staff.find((p) => p.id === o)?.offT > 0) && T[o] < Math.max(maxOff, fxOff[o])))).sort((a, b) => pool(b) - pool(a) || Math.random() - 0.5)[0]; if (!c) break; T[c]++; E--; }
+  while (E < 0 && guard--) { const c = ids.filter((id) => T[id] > fxOff[id] && T[id] > tgt[id]).sort((a, b) => (T[b] - fxExtra[b]) - (T[a] - fxExtra[a]) || Math.random() - 0.5)[0] || ids.filter((id) => T[id] > fxOff[id]).sort((a, b) => (T[b] - fxExtra[b]) - (T[a] - fxExtra[a]) || Math.random() - 0.5)[0]; if (!c) break; T[c]--; E++; }
   const extraWork = Math.max(0, E);
   const wkSlots = D.filter((x) => x.we).reduce((a, x) => a + offNeed[x.i], 0), wkT = wkSlots / P;
 
@@ -913,7 +916,7 @@ function genCore() {
     const long = {}; let longPen = 0;
     ids.forEach((id) => { let r = tail[id].run, n = 0; for (let d = 0; d <= N; d++) { if (d < N && g[id][d] !== 'O') r++; else { if (r >= maxC) n++; if (r >= maxC - 1) longPen += r - maxC + 2; r = 0; } } long[id] = n; });
     pairPen += spread((id) => long[id]) * 30 + longPen * 2;
-    const score = hard * 1000 + aoff * 900 + short * 800 + dev * 150 + soft * 100 + flow * 3 + pairPen + spread((id) => wk[id]) * 8 + spread((id) => cnt[id].A) * 30 + spread((id) => cnt[id].D) * 2;
+    const score = hard * 1000 + aoff * 900 + short * 800 + dev * 400 + soft * 100 + flow * 3 + pairPen + spread((id) => wk[id]) * 8 + spread((id) => cnt[id].A) * 30 + spread((id) => cnt[id].D) * 2;
     if (!best || score < best.score) best = { score, g };
   }
   for (const id of ids) {
@@ -1389,7 +1392,7 @@ function rPerms() {
 }
 function rStaff() {
   const el = $('#v-staff'), c = S.cfg;
-  el.innerHTML = rLinks() + rPerms() + '<h2>직원 정보</h2><p class="note">직원을 추가하거나 빼면 다음 자동 생성부터 반영돼요. 처음 잔여는 이 앱을 처음 쓰는 달의 시작 잔여예요. 휴가·병가·특별휴가는 근무표 칸을 눌러 넣을 수 있어요.</p><div class="cards">' + c.staff.map((p) => '<div class="card" data-id="' + esc(p.id) + '"><div class="row2"><label class="f">이름<input class="in" id="n-' + esc(p.id) + '" data-k="name" value="' + esc(p.name) + '"></label><label class="f">직급<input class="in" id="r-' + esc(p.id) + '" data-k="role" value="' + esc(p.role) + '"></label></div><div class="row2">' + [['sub', '처음 대체휴무'], ['annual', '처음 연차'], ['monthly', '처음 월차']].map(([k, l]) => '<label class="f">' + l + '<input class="in" type="number" min="0" inputmode="numeric" id="' + k + '-' + esc(p.id) + '" data-bal="' + k + '" value="' + (+p.bal?.[k] || 0) + '"></label>').join('') + '</div><button class="btn sub" data-del="' + esc(p.id) + '">직원 빼기</button></div>').join('') + '</div><p><button class="btn sub" id="addp">직원 추가</button></p>' + rPt();
+  el.innerHTML = rLinks() + rPerms() + '<h2>직원 정보</h2><p class="note">직원을 추가하거나 빼면 다음 자동 생성부터 반영돼요. 처음 잔여는 이 앱을 처음 쓰는 달의 시작 잔여예요. 휴가·병가·특별휴가는 근무표 칸을 눌러 넣을 수 있어요.</p><div class="cards">' + c.staff.map((p) => '<div class="card" data-id="' + esc(p.id) + '"><div class="row2"><label class="f">이름<input class="in" id="n-' + esc(p.id) + '" data-k="name" value="' + esc(p.name) + '"></label><label class="f">직급<input class="in" id="r-' + esc(p.id) + '" data-k="role" value="' + esc(p.role) + '"></label></div><div class="row2">' + [['sub', '처음 대체휴무'], ['annual', '처음 연차'], ['monthly', '처음 월차']].map(([k, l]) => '<label class="f">' + l + '<input class="in" type="number" min="0" inputmode="numeric" id="' + k + '-' + esc(p.id) + '" data-bal="' + k + '" value="' + (+p.bal?.[k] || 0) + '"></label>').join('') + '</div><div class="row2"><label class="f">월 휴무 (연·월차 포함)<input class="in" type="number" min="0" max="15" inputmode="numeric" id="ot-' + esc(p.id) + '" data-offt="1" placeholder="기본 ' + offRule().minT + '일" value="' + (+p.offT > 0 ? +p.offT : '') + '"></label></div><button class="btn sub" data-del="' + esc(p.id) + '">직원 빼기</button></div>').join('') + '</div><p><button class="btn sub" id="addp">직원 추가</button></p>' + rPt();
 }
 function rPt() {
   if (!S.can.edit) return '';
@@ -1681,6 +1684,7 @@ $('#v-staff').addEventListener('change', (e) => {
   const p = S.cfg.staff.find((x) => x.id === card.dataset.id); if (!p) return;
   if (t.dataset.k) p[t.dataset.k] = t.value.trim();
   if (t.dataset.bal) { p.bal = p.bal || {}; p.bal[t.dataset.bal] = Math.max(0, +t.value || 0); }
+  if (t.dataset.offt) { const v = Math.max(0, Math.min(15, Math.round(+t.value || 0))); if (v) p.offT = v; else delete p.offT; }
   saveCfg();
 });
 $('#v-staff').addEventListener('click', (e) => {
