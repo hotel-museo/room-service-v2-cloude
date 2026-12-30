@@ -781,7 +781,23 @@ function consecViol() {
   return null;
 }
 /* 연속 근무가 넘치면 그 구간 안으로 자동 3명 운영일을 옮겨서 다시 짜요 (최대 4번) */
+function genQuality() {
+  const ck = checks(), ss = stats();
+  return ck.hard.filter((t) => !/인원 부족/.test(t)).length * 100 + S.cfg.staff.reduce((a, p) => a + Math.abs(ss[p.id].off - offT(p.id)), 0) * 10 + ck.soft.length;
+}
+/* 여러 번 짜서 규칙 위반이 가장 적은 걸 남겨요 */
 function generate() {
+  const start = clone(S.mon); let best = null, bq = Infinity, sc = 0;
+  for (let k = 0; k < 4; k++) {
+    if (k) S.mon = clone(start);
+    sc = generateOnce();
+    const q = genQuality();
+    if (q < bq) { bq = q; best = clone(S.mon); }
+    if (q < 10) break;
+  }
+  S.mon = best; return sc;
+}
+function generateOnce() {
   autoLow();
   let sc = genCore();
   const maxC = +S.cfg.maxConsec || 6;
@@ -821,10 +837,19 @@ function genCore() {
   const extraWork = Math.max(0, E);
   const wkSlots = D.filter((x) => x.we).reduce((a, x) => a + offNeed[x.i], 0), wkT = wkSlots / P;
 
+  // 확정 휴무 사이가 연속 근무 한도보다 길면, 그 구간 안에 휴무 하루가 꼭 필요해요 (그 하루를 아껴둬요)
+  const FXA = {}; ids.forEach((id) => { FXA[id] = Array(N).fill(0); let c = 0; for (let d = N - 1; d >= 0; d--) { FXA[id][d] = c; if (fx[id][d] && isO(fx[id][d])) c++; } });
+  const WIN = {}; ids.forEach((id) => {
+    WIN[id] = []; let st = 0, r0 = tail[id].run;
+    for (let d = 0; d <= N; d++) {
+      const fo = d < N && fx[id][d] && isO(fx[id][d]);
+      if (d === N || fo) { if (d - st + (st === 0 ? r0 : 0) > maxC) WIN[id].push([st, d - 1]); st = d + 1; }
+    }
+  });
   let best = null;
   for (let it = 0; it < 600; it++) {
     const g = {}; ids.forEach((id) => { g[id] = Array(N).fill(''); });
-    const offs = {}, run = {}, wk = {}, pairs = {}; ids.forEach((id) => { offs[id] = 0; run[id] = tail[id].run; wk[id] = 0; pairs[id] = 0; });
+    const offs = {}, run = {}, wk = {}, pairs = {}, wdone = {}; ids.forEach((id) => { offs[id] = 0; run[id] = tail[id].run; wk[id] = 0; pairs[id] = 0; wdone[id] = WIN[id].map(() => false); });
     let hard = 0, slack = extraWork;
     for (const x of D) {
       const d = x.i, fixedOff = [], cand = [];
@@ -834,11 +859,14 @@ function genCore() {
       const left = N - d;
       const urgent = cand.filter((id) => run[id] >= maxC - 1).length;
       const sc = cand.map((id) => {
-        const rem = T[id] - offs[id];
+        const rem = T[id] - offs[id] - FXA[id][d]; // 앞으로 남은 확정 휴무는 빼고 계산
         let s = (rem / left) * 10 + run[id] * 0.9 + Math.random() * 3;
         if (run[id] >= maxC) s += 200; else if (run[id] === maxC - 1) s += 40;
         if (rem >= left) s += 100;
         if (rem <= 0) s -= 150;
+        { const w = WIN[id], inW = w.findIndex(([a, b]) => d >= a && d <= b), owe = w.filter(([a], k) => !wdone[id][k] && a >= d).length + (inW >= 0 && !wdone[id][inW] ? 0 : 0);
+          if (inW >= 0 && !wdone[id][inW]) s += 25;
+          else if (owe > 0 && rem <= owe) s -= 120; }
         if (x.we) s += (wkT - wk[id]) * 2.5;
         const y1 = d > 0 && g[id][d - 1] === 'O', y2 = d > 1 && g[id][d - 2] === 'O';
         if (y1 && y2) s -= 60; else if (y1) s += urgent ? -30 : pairs[id] < 1 ? 14 : pairs[id] < 2 ? 4 : -20;
@@ -852,7 +880,7 @@ function genCore() {
       }
       hard += Math.max(0, k);
       ids.forEach((id) => {
-        if (chosen.includes(id)) { if (d > 0 && g[id][d - 1] === 'O') pairs[id]++; g[id][d] = 'O'; offs[id]++; run[id] = 0; if (x.we) wk[id]++; }
+        if (chosen.includes(id)) { WIN[id].forEach(([a, b], k) => { if (d >= a && d <= b) wdone[id][k] = true; }); if (d > 0 && g[id][d - 1] === 'O') pairs[id]++; g[id][d] = 'O'; offs[id]++; run[id] = 0; if (x.we) wk[id]++; }
         else { run[id]++; if (run[id] > maxC) hard++; }
       });
     }
