@@ -2062,9 +2062,9 @@ function schedCanvas() {
   const pts = PTS().filter((p) => D.some((x) => ptDay(p, x).on));
   const rows = staff.map((p) => ({ name: p.name, sub: p.role || '', cells: (() => { const sc = shown(p.id); return D.map((x) => { const v = sc[x.i]; return v ? { t: (CODES[v]?.t || v) + (row(p.id).h[x.i] && isW(v) ? '반' : ''), k: v } : { t: '', k: '' }; }); })() }))
     .concat(pts.map((p) => ({ name: p.name, sub: '알바', pt: true, cells: D.map((x) => { const d = ptDay(p, x); return d.on ? { t: d.txt || '근', k: 'T' } : { t: '', k: '' }; }) })));
-  const halves = [D.slice(0, 16), D.slice(16)];
+  const halves = [D];
   const SC = 2, CW = 44, CH = 34, NW = 88, HH = 40, GAP = 22, PAD = 18, TOP = 70;
-  const W = PAD * 2 + NW + CW * 16, H = TOP + halves.length * (HH + rows.length * CH) + GAP * (halves.length - 1) + PAD + 8;
+  const W = PAD * 2 + NW + CW * D.length, H = TOP + halves.length * (HH + rows.length * CH) + GAP * (halves.length - 1) + PAD + 8;
   const cv = document.createElement('canvas'); cv.width = W * SC; cv.height = H * SC;
   const g = cv.getContext('2d'); g.scale(SC, SC);
   const F = (w, px) => w + ' ' + px + 'px -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif';
