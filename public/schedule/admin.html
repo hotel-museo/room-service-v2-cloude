@@ -540,7 +540,6 @@ function checks() {
         if (isO(b) && a && a !== 'C' && a !== 'D') miss.push(staffName(L[0]) + ' 디너 필요');
       }
     }
-    if (!empty) { const sc = slotCount(x), sn = slotNeed(); SLOTS.forEach(([k, nm]) => { if (sc[k] < (+sn[k] || 0)) miss.push(nm + ' ' + sc[k] + '/' + sn[k] + '명(알바 포함)'); }); }
     if (empty) miss.push('미정 ' + empty + '명');
     if (miss.length) { day[x.i] = miss.join(', '); hard.push(m + '/' + x.n + '(' + x.wd + ') ' + miss.join(', ')); }
   });
@@ -557,6 +556,9 @@ function checks() {
       if (h[i] && !isW(v)) { cell[p.id + ':' + i] = '반차인데 근무가 아님'; hard.push(p.name + ' ' + m + '/' + (i + 1) + ' 연장소진(반차)인데 근무가 아니에요'); }
     });
   }
+  { const sn = slotNeed(), short = {}; SLOTS.forEach(([k]) => { short[k] = []; });
+    D.forEach((x) => { if (ids.some((id) => !row(id).c[x.i])) return; const sc = slotCount(x); SLOTS.forEach(([k]) => { if (sc[k] < (+sn[k] || 0)) short[k].push(m + '/' + x.n); }); });
+    SLOTS.forEach(([k, nm]) => { const l = short[k]; if (l.length) hard.push(nm + ' 인원 부족 ' + l.length + '일 (알바 포함 ' + sn[k] + '명 기준): ' + (l.length > 8 ? l.slice(0, 8).join(', ') + ' 외' : l.join(', ')) + (l.length === D.length ? ' — 알바 등록·요일을 확인해 주세요' : '')); }); }
   { const { minT, maxOff } = offRule(), ss = stats();
     for (const p of cfg.staff) { if (row(p.id).c.some((v) => !v)) continue; const o = ss[p.id].off;
       if (o < minT) soft.push(p.name + ' 휴무 ' + o + '일 (최소 ' + minT + '일)'); else if (o > maxOff) soft.push(p.name + ' 휴무 ' + o + '일 (최대 ' + maxOff + '일)'); } }
@@ -747,6 +749,10 @@ function autoLow() {
       c.forEach((v, i) => { if (!(f[i] && v)) return; if (isO(v)) o++; if (isExtra(v)) ex++; if (v === 'B') fxB[i]++; });
       want += Math.max(o, Math.min(Math.max(minT, base + ex), maxOff));
     });
+    // 확정된 휴무가 겹쳐 평소 인원을 못 채우는 날은 먼저 3명 운영일로 정해요
+    const fxO = Array(N).fill(0); ids.forEach((id) => { const { c, f } = row(id); c.forEach((v, i) => { if (f[i] && isO(v)) fxO[i]++; }); });
+    S._forcedLow = new Set();
+    for (let i = 0; i < N; i++) if (!low[i] && fxO[i] + fxB[i] > P - needSum(cfg.need)) { low[i] = true; auto[i] = true; S._forcedLow.add(i); }
     const D = daysOf(S.ym, low);
     const slots = D.reduce((a, x) => a + Math.max(0, P - needSum(x.low ? cfg.needLow || DEFAULT.needLow : cfg.need) - fxB[x.i]), 0);
     let k = Math.ceil(Math.max(0, want - slots) / gain);
@@ -757,8 +763,34 @@ function autoLow() {
   S.mon.low = low; S.mon.lowAuto = auto;
   return auto.filter(Boolean).length;
 }
+function consecViol() {
+  const maxC = +S.cfg.maxConsec || 6;
+  for (const p of S.cfg.staff) {
+    const { c } = row(p.id), pc = S.prev?.cells?.[p.id] || [];
+    let run = 0; for (let i = pc.length - 1; i >= 0 && isW(pc[i]); i--) run++;
+    for (let i = 0; i < c.length; i++) { if (isW(c[i])) { run++; if (run > maxC) return i; } else run = 0; }
+  }
+  return null;
+}
+/* 연속 근무가 넘치면 그 구간 안으로 자동 3명 운영일을 옮겨서 다시 짜요 (최대 4번) */
 function generate() {
   autoLow();
+  let sc = genCore();
+  const maxC = +S.cfg.maxConsec || 6;
+  for (let t = 0; t < 4; t++) {
+    const v = consecViol(); if (v == null) break;
+    const D = days(), low = S.mon.low.slice(), auto = S.mon.lowAuto.slice();
+    const cand = D.filter((x) => x.i <= v && x.i >= Math.max(0, v - maxC) && !low[x.i]).sort((a, b) => (a.hol ? 1 : 0) - (b.hol ? 1 : 0) || (a.we ? 1 : 0) - (b.we ? 1 : 0) || b.i - a.i);
+    if (!cand.length) break;
+    low[cand[0].i] = true; auto[cand[0].i] = true;
+    const rm = D.filter((x) => auto[x.i] && x.i !== cand[0].i && !S._forcedLow?.has(x.i) && Math.abs(x.i - v) > maxC).sort((a, b) => Math.abs(b.i - v) - Math.abs(a.i - v))[0];
+    if (rm) { low[rm.i] = false; auto[rm.i] = false; }
+    S.mon.low = low; S.mon.lowAuto = auto;
+    sc = genCore();
+  }
+  return sc;
+}
+function genCore() {
   const cfg = S.cfg, ids = cfg.staff.map((p) => p.id), P = ids.length, D = days(), N = D.length;
   const { base, minT, maxOff } = offRule();
   const maxC = +cfg.maxConsec || 6;
@@ -1119,7 +1151,7 @@ function rGrid() {
   }).join('');
   if (PTS().length) h += '<tr class="pthr"><th class="nm" scope="row">알바</th><td colspan="' + D.length + '">' + (S.can.edit ? '칸을 누르면 근무(근)와 빠짐이 바뀌어요. 대=대타, 빠=고정 요일인데 빠짐' : '근=근무, 대=대타') + '</td></tr>' + PTS().map((p) => {
     const r = ptRow(p.id);
-    return '<tr><th class="nm" scope="row">' + esc(p.name) + '<small>' + esc(ptTime(p)) + ' · ' + r.filter(Boolean).length + '일</small></th>' + D.map((x) => {
+    return '<tr><th class="nm" scope="row">' + (p.name ? esc(p.name) : '<span style="color:#c0392b">이름 없음</span>') + '<small>' + (ptTime(p) ? esc(ptTime(p)) : '시간 미입력') + ' · ' + r.filter(Boolean).length + '일</small></th>' + D.map((x) => {
       const on = r[x.i], fx = ptFixed(p, x), sub = on && !fx, out = !on && fx;
       const txt = on ? (sub ? '대' : '근') : out ? '빠' : '·';
       const lab = esc(p.name) + ' ' + x.n + '일 ' + (on ? (sub ? '대타 근무' : '근무') : out ? '고정 근무일인데 빠짐' : '근무 없음');
