@@ -1315,7 +1315,7 @@ function pubState() {
 }
 function pubBanner() {
   const PV = [['O', '휴무'], ['A', 'A조'], ['C', 'C조'], ['D', 'D조']];
-  const om = S.offMode ? '<div class="openban offban"><b>📌 고정 찍기 · ' + (PV.find((x) => x[0] === S.offMode) || PV[0])[1] + '</b><span class="note">고를 것을 누른 뒤 직원 칸을 누르면 📌로 고정되고, 같은 칸을 다시 누르면 풀립니다. 자동 생성은 📌 칸만 두고 나머지를 새로 짭니다.</span><div class="pinv">' + PV.map(([k, l]) => '<button class="o c-' + k + '" data-pinv="' + k + '" aria-pressed="' + (S.offMode === k) + '">' + l + '</button>').join('') + '<button class="mini" data-offk="1">끝내기</button></div></div>' : '';
+  const om = S.offMode ? '<div class="openban offban"><b>📌 고정 찍기 · ' + (PV.find((x) => x[0] === S.offMode) || PV[0])[1] + '</b><span class="note">고를 것을 누른 뒤 직원 칸을 누르면 📌로 고정되고, 📌 칸을 다시 누르면 고정만 풀립니다. 이미 휴무·대체·연차인 칸은 그대로 두고 고정만 합니다. 자동 생성은 📌 칸만 두고 나머지를 새로 짭니다.</span><div class="pinv">' + PV.map(([k, l]) => '<button class="o c-' + k + '" data-pinv="' + k + '" aria-pressed="' + (S.offMode === k) + '">' + l + '</button>').join('') + '<button class="mini" data-offk="1">끝내기</button></div></div>' : '';
   return om + pubBanner0();
 }
 function pubBanner0() {
@@ -1903,7 +1903,8 @@ $('#v-grid').addEventListener('click', (e) => {
     if (!guardEdit()) return;
     if (S.offMode && c.dataset.p) {
       const id = c.dataset.p, d = +c.dataset.d, r = row(id), v = S.offMode, pn = pinRow(id); snapUndo();
-      if (pn[d] && r.f[d] && r.c[d] === v) { r.c[d] = ''; r.f[d] = false; pn[d] = false; } else { r.c[d] = v; r.f[d] = true; pn[d] = true; }
+      if (pn[d]) { pn[d] = false; r.f[d] = false; } // 다시 누르면 고정만 풀기 (승인된 휴무 신청은 자동 생성 때 다시 들어감)
+      else { if (!(v === 'O' && isO(r.c[d]))) r.c[d] = v; r.f[d] = true; pn[d] = true; } // 이미 휴무·대체·연차면 그대로 두고 고정만
       saveMon(); render(); document.querySelector('.cell[data-p="' + CSS.escape(id) + '"][data-d="' + d + '"]')?.focus(); return;
     }
     openPk(c); return;
