@@ -852,6 +852,20 @@ function generateOnce() {
   }
   return sc;
 }
+/* 지난달 조별 횟수가 평균보다 많았던 사람은 이번 달에 그 조를 덜 받게 (지난달 근무표가 있을 때만, ±4까지) */
+function carryOf() {
+  const ids = S.cfg.staff.map((p) => p.id), out = {};
+  ids.forEach((id) => { out[id] = { A: 0, C: 0, D: 0 }; });
+  const pc = S.prev?.cells; if (!pc) return out;
+  const has = ids.filter((id) => Array.isArray(pc[id]) && pc[id].some((v) => v));
+  if (has.length < 2) return out;
+  ['A', 'C', 'D'].forEach((r) => {
+    const n = {}; has.forEach((id) => { n[id] = pc[id].filter((v) => v === r).length; });
+    const avg = has.reduce((a, id) => a + n[id], 0) / has.length;
+    has.forEach((id) => { out[id][r] = Math.max(-4, Math.min(4, Math.round((n[id] - avg) * 2) / 2)); });
+  });
+  return out;
+}
 function genCore() {
   const cfg = S.cfg, ids = cfg.staff.map((p) => p.id), P = ids.length, D = days(), N = D.length;
   const { base, minT, maxOff } = offRule();
@@ -931,7 +945,7 @@ function genCore() {
       const extra = offs[id] - base - fxExtra[id];
       if (extra > 0) { const earned = D.filter((x) => x.wh && g[id][x.i] !== 'O').length; dev += Math.max(0, extra - (st[id].sub + st[id].monthly + st[id].annual + earned)) * 0.4; }
     });
-    const cnt = {}; ids.forEach((id) => { cnt[id] = { A: 0, C: 0, D: 0 }; });
+    const CR = carryOf(), cnt = {}; ids.forEach((id) => { cnt[id] = { ...CR[id] }; });
     let soft = 0, short = 0, flow = 0, aoff = 0;
     for (const x of D) {
       const d = x.i, nd = need[d];
@@ -955,7 +969,7 @@ function genCore() {
             if (R !== 'D' && offBefore) c += 700; // 휴무 다음날은 D조만
             if (R === 'A') c += cnt[id].A * 3 - (pv === 'A' ? 4 : 0) - (offAfter ? 14 : 0); // 휴무 전날은 A조(15시 퇴근)가 좋아요
             if (R === 'C') c += cnt[id].C * 3;
-            if (R === 'D') c += cnt[id].D * 1.4 - (offBefore ? 7 : 0);
+            if (R === 'D') c += cnt[id].D * 3 - (offBefore ? 7 : 0);
           }
           if (L.length === 2) {
             const [l1, l2] = L;
@@ -985,7 +999,7 @@ function genCore() {
     const long = {}; let longPen = 0;
     ids.forEach((id) => { let r = tail[id].run, n = 0; for (let d = 0; d <= N; d++) { if (d < N && g[id][d] !== 'O') r++; else { if (r >= maxC) n++; if (r >= maxC - 1) longPen += r - maxC + 2; r = 0; } } long[id] = n; });
     pairPen += spread((id) => long[id]) * 30 + longPen * 2;
-    const score = hard * 1000 + aoff * 900 + short * 800 + dev * 400 + soft * 100 + flow * 3 + pairPen + spread((id) => wk[id]) * 8 + spread((id) => cnt[id].A) * 30 + spread((id) => cnt[id].D) * 2;
+    const score = hard * 1000 + aoff * 900 + short * 800 + dev * 400 + soft * 100 + flow * 3 + pairPen + spread((id) => wk[id]) * 8 + spread((id) => cnt[id].A) * 30 + spread((id) => cnt[id].D) * 25 + spread((id) => cnt[id].C) * 8;
     if (!best || score < best.score) best = { score, g };
   }
   for (const id of ids) {
