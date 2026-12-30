@@ -511,7 +511,7 @@ function ptGenerate() {
 const ptTime = (p) => (p?.s && p?.e ? p.s + '–' + p.e : '');
 const ptOn = (x) => PTS().filter((p) => ptRow(p.id)[x.i]);
 /* 알바 대타 시간대: 조식(B)·런치(L)·디너(N)·직접(C). 그날만 시간을 바꿔요 */
-const PTSUB = { B: ['조', '조식 대타', '06:30', '10:30'], L: ['런', '런치 대타', '11:30', '15:00'], N: ['디', '디너 대타', '17:30', '21:30'], C: ['대', '대타', '', ''] };
+const PTSUB = { B: ['조', '조식 대타', '06:30', '10:30'], L: ['런', '런치 대타', '11:30', '15:00'], N: ['디', '디너 대타', '17:30', '21:30'], W: ['풀', '풀타임 대타 (런치+디너)', '11:30', '21:30'], C: ['대', '대타', '', ''] };
 function ptDay(p, x) {
   const on = ptRow(p.id)[x.i], fx = ptFixed(p, x), ov = on ? S.mon?.pts?.[p.id]?.[x.i] : null;
   if (!on) return { on: false, fx };
@@ -1343,7 +1343,7 @@ function openPtPick(id, i) {
   let dlg = $('#ptpk'); if (!dlg) { dlg = document.createElement('div'); dlg.id = 'ptpk'; document.body.appendChild(dlg); }
   dlg.innerHTML = '<div class="ptbox" role="dialog" aria-label="알바 근무 고르기"><h3>' + esc(p.name) + ' · ' + m + '/' + x.n + '(' + x.wd + ')</h3><p class="note">어느 시간대로 일하나요?</p>' +
     opt('F', ptFixed(p, x) ? '근' : '대', ptFixed(p, x) ? '고정 근무' : '기본 시간 대타', ptTime(p), cur === 'F') +
-    ['B', 'L', 'N'].map((k) => opt(k, PTSUB[k][0], PTSUB[k][1], PTSUB[k][2] + '~' + PTSUB[k][3], cur === k)).join('') +
+    ['B', 'L', 'N', 'W'].map((k) => opt(k, PTSUB[k][0], PTSUB[k][1], PTSUB[k][2] + '~' + PTSUB[k][3], cur === k)).join('') +
     opt('C', '대', '시간 직접 입력', cur === 'C' ? esc(d.s + '~' + d.e) : '예: 15:00~21:00', cur === 'C') +
     opt('off', '·', '이날 빼기', '', cur === 'off') + '<button class="btn sub" data-ptv="x" style="width:100%;margin-top:6px">닫기</button></div>';
   dlg.hidden = false;
@@ -1398,7 +1398,7 @@ function rGrid() {
       return '<td' + (x.dow === 1 ? ' class="dsep"' : '') + '><button class="cell c-' + (v || 'E') + (txt.length > 1 ? ' two' : '') + (f[x.i] && v ? ' fx' : '') + (f[x.i] && v && S.mon.pin?.[p.id]?.[x.i] ? ' pin' : '') + (w ? ' wn' : '') + (rq ? ' rq' : '') + (CHG.has(p.id + ':' + x.i) ? ' chg' : '') + '" data-p="' + esc(p.id) + '" data-d="' + x.i + '" aria-label="' + lab + '" title="' + lab + '"' + (S.can.edit ? '' : ' disabled') + '>' + txt + '</button></td>';
     }).join('') + '</tr>';
   }).join('');
-  if (PTS().length) h += '<tr class="pthr"><th class="nm" scope="row">알바</th><td colspan="' + D.length + '">' + (S.can.edit ? '칸을 누르면 근무·대타 시간대를 골라요. 근=고정 근무, 조·런·디=조식·런치·디너 대타, 대=대타, 빠=고정일인데 빠짐' : '근=근무, 조·런·디=조식·런치·디너 대타') + '</td></tr>' + PTS().map((p) => {
+  if (PTS().length) h += '<tr class="pthr"><th class="nm" scope="row">알바</th><td colspan="' + D.length + '">' + (S.can.edit ? '칸을 누르면 근무·대타 시간대를 골라요. 근=고정 근무, 조·런·디=조식·런치·디너 대타, 풀=풀타임 대타(런치+디너), 대=대타, 빠=고정일인데 빠짐' : '근=근무, 조·런·디=조식·런치·디너 대타') + '</td></tr>' + PTS().map((p) => {
     const r = ptRow(p.id);
     return '<tr><th class="nm" scope="row">' + (p.name ? esc(p.name) : '<span style="color:#c0392b">이름 없음</span>') + '<small title="' + esc(ptTime(p)) + '">' + (ptTime(p) ? esc(p.s) + '~ · ' : '시간 없음 · ') + r.filter(Boolean).length + '일</small></th>' + D.map((x) => {
       const dd = ptDay(p, x), on = dd.on, fx = dd.fx, sub = on && dd.sub, out = !on && fx;
