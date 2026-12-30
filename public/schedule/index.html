@@ -1052,6 +1052,7 @@ const PDEF = { grid: true, sum: false, bal: false, copy: true, edit: false, xls:
 const PL = { grid: '전체 근무표 보기', sum: '직원별 합계 보기', bal: '휴가 잔여 보기', copy: '카톡용 복사 (전체 근무표 필요)', edit: '근무표 수정·자동 생성', xls: '엑셀 내려받기', appr: '휴무·연장 승인' };
 const NEED_ED = { edit: true, appr: true };
 /* 휴무 신청 기간: 관리자가 열어줄 때만 직원이 신청 */
+const tenure = (d) => { const a = new Date(d + 'T00:00:00'), b = new Date(todayStr + 'T00:00:00'); let m = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth(); if (b.getDate() < a.getDate()) m--; return m < 0 ? '입사 전' : m < 12 ? m + '개월' : Math.floor(m / 12) + '년 ' + (m % 12) + '개월'; };
 const reqMaxOf = (ym) => Math.max(0, +S.cfg?.reqMax?.[ym] || 0); // 1인당 휴무 신청 개수 (0 = 제한 없음)
 function reqOpen() {
   const o = S.cfg?.reqOpen;
@@ -1446,7 +1447,7 @@ function rPerms() {
 }
 function rStaff() {
   const el = $('#v-staff'), c = S.cfg;
-  el.innerHTML = rLinks() + rPerms() + '<h2>직원 정보</h2><p class="note">직원을 추가하거나 빼면 다음 자동 생성부터 반영돼요. 처음 잔여는 이 앱을 처음 쓰는 달의 시작 잔여예요. 휴가·병가·특별휴가는 근무표 칸을 눌러 넣을 수 있어요.</p><div class="cards">' + c.staff.map((p) => '<div class="card" data-id="' + esc(p.id) + '"><div class="row2"><label class="f">이름<input class="in" id="n-' + esc(p.id) + '" data-k="name" value="' + esc(p.name) + '"></label><label class="f">직급<input class="in" id="r-' + esc(p.id) + '" data-k="role" value="' + esc(p.role) + '"></label></div><div class="row2">' + [['sub', '처음 대체휴무'], ['annual', '처음 연차'], ['monthly', '처음 월차']].map(([k, l]) => '<label class="f">' + l + '<input class="in" type="number" min="0" step="0.5" inputmode="decimal" id="' + k + '-' + esc(p.id) + '" data-bal="' + k + '" value="' + (+p.bal?.[k] || 0) + '"></label>').join('') + '</div><div class="row2"><label class="f">월 휴무 (연·월차 포함)<input class="in" type="number" min="0" max="15" inputmode="numeric" id="ot-' + esc(p.id) + '" data-offt="1" placeholder="기본 ' + offRule().minT + '일" value="' + (+p.offT > 0 ? +p.offT : '') + '"></label></div><button class="btn sub" data-del="' + esc(p.id) + '">직원 빼기</button></div>').join('') + '</div><p><button class="btn sub" id="addp">직원 추가</button></p>' + rPt();
+  el.innerHTML = rLinks() + rPerms() + '<h2>직원 정보</h2><p class="note">직원을 추가하거나 빼면 다음 자동 생성부터 반영돼요. 처음 잔여는 이 앱을 처음 쓰는 달의 시작 잔여예요. 휴가·병가·특별휴가는 근무표 칸을 눌러 넣을 수 있어요.</p><div class="cards">' + c.staff.map((p) => '<div class="card" data-id="' + esc(p.id) + '"><div class="row2"><label class="f">이름<input class="in" id="n-' + esc(p.id) + '" data-k="name" value="' + esc(p.name) + '"></label><label class="f">직급<input class="in" id="r-' + esc(p.id) + '" data-k="role" value="' + esc(p.role) + '"></label></div><div class="row2">' + [['sub', '처음 대체휴무'], ['annual', '처음 연차'], ['monthly', '처음 월차']].map(([k, l]) => '<label class="f">' + l + '<input class="in" type="number" min="0" step="0.5" inputmode="decimal" id="' + k + '-' + esc(p.id) + '" data-bal="' + k + '" value="' + (+p.bal?.[k] || 0) + '"></label>').join('') + '</div><div class="row2"><label class="f">입사일<input class="in" type="date" id="hd-' + esc(p.id) + '" data-hired="1" value="' + esc(p.hired || '') + '" max="' + todayStr + '"></label><label class="f">근속<input class="in" disabled value="' + (p.hired ? tenure(p.hired) : '입사일을 넣어 주세요') + '"></label></div><div class="row2"><label class="f">월 휴무 (연·월차 포함)<input class="in" type="number" min="0" max="15" inputmode="numeric" id="ot-' + esc(p.id) + '" data-offt="1" placeholder="기본 ' + offRule().minT + '일" value="' + (+p.offT > 0 ? +p.offT : '') + '"></label></div><button class="btn sub" data-del="' + esc(p.id) + '">직원 빼기</button></div>').join('') + '</div><p><button class="btn sub" id="addp">직원 추가</button></p>' + rPt();
 }
 function rPt() {
   if (!S.can.edit) return '';
@@ -1749,6 +1750,7 @@ $('#v-staff').addEventListener('change', (e) => {
   const p = S.cfg.staff.find((x) => x.id === card.dataset.id); if (!p) return;
   if (t.dataset.k) p[t.dataset.k] = t.value.trim();
   if (t.dataset.bal) { p.bal = p.bal || {}; p.bal[t.dataset.bal] = Math.max(0, +t.value || 0); }
+  if (t.dataset.hired) { if (/^\d{4}-\d{2}-\d{2}$/.test(t.value) || !t.value) { if (t.value) p.hired = t.value; else delete p.hired; saveCfg(); rStaff(); } return; }
   if (t.dataset.offt) { const v = Math.max(0, Math.min(15, Math.round(+t.value || 0))); if (v) p.offT = v; else delete p.offT; }
   saveCfg();
 });
