@@ -200,6 +200,7 @@
 
   window.claude = { use: async (name) => { await readyP; return NS[name] || null; } };
 
+  const esc = (t) => String(t).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   /* ---------- 들어가기 (직원 등록 / 관리자 로그인) ---------- */
   const gate = () => $('#sch-gate');
   function showGate(html) { const g = gate(); g.innerHTML = html; g.hidden = false; }
@@ -300,13 +301,51 @@
   }
 
   async function adminStart() {
+    // 비밀번호 재설정 메일 링크로 들어온 경우 (#...type=recovery / 만료된 링크는 #error=...)
+    const hash = new URLSearchParams(location.hash.slice(1));
+    const isRecovery = hash.get('type') === 'recovery';
+    const linkErr = hash.get('error_code') || hash.get('error');
     const sb = window.supabase.createClient(URL_, KEY, { auth: { storageKey: 'sch_admin_auth', persistSession: true } });
-    { const { data } = await sb.auth.getSession(); if (!data.session) await installGuide('근무 관리', 'sch_a2hs_skip_admin'); }
+    const { data: s0 } = await sb.auth.getSession();
+    if (isRecovery || linkErr) history.replaceState(null, '', location.pathname);
+    if (!s0.session && !isRecovery) await installGuide('근무 관리', 'sch_a2hs_skip_admin');
+    function newPwForm(msg) {
+      showGate('<form class="g-card" id="g-newpw"><h1>새 비밀번호 정하기</h1><p>' + esc((s0.session && s0.session.user && s0.session.user.email) || '') + ' 계정의 새 비밀번호를 넣어 주세요. 룸서비스 관리자 로그인도 같은 비밀번호로 바뀌어요.</p>' +
+        '<label>새 비밀번호 (8자 이상)<input type="password" id="g-np1" required minlength="8" autocomplete="new-password"></label>' +
+        '<label>한 번 더<input type="password" id="g-np2" required minlength="8" autocomplete="new-password"></label>' +
+        '<p class="g-err" id="g-err">' + (msg || '') + '</p><button type="submit" id="g-btn">비밀번호 바꾸기</button></form>');
+      $('#g-newpw').onsubmit = async (e) => {
+        e.preventDefault(); const a = $('#g-np1').value, b2 = $('#g-np2').value;
+        if (a.length < 8) { $('#g-err').textContent = '8자 이상으로 정해 주세요.'; return; }
+        if (a !== b2) { $('#g-err').textContent = '두 칸이 서로 달라요.'; return; }
+        const b = $('#g-btn'); b.disabled = true;
+        const { error } = await sb.auth.updateUser({ password: a });
+        b.disabled = false;
+        if (error) { $('#g-err').textContent = /different|same/i.test(error.message) ? '예전과 다른 비밀번호로 정해 주세요.' : /weak|short|least/i.test(error.message) ? '더 어려운 비밀번호로 정해 주세요.' : '바꾸지 못했어요. 메일 링크를 다시 받아 주세요.'; return; }
+        showGate('<div class="g-card"><h1>비밀번호를 바꿨어요</h1><p>다음부터 새 비밀번호로 로그인해요. 휴대폰 브라우저가 저장하겠냐고 물으면 저장해 두세요.</p><button id="g-go">근무 관리 열기</button></div>');
+        $('#g-go').onclick = () => check();
+      };
+    }
+    function forgotForm() {
+      showGate('<form class="g-card" id="g-forgot"><h1>비밀번호 찾기</h1><p>관리자 계정 이메일을 넣으면 비밀번호를 새로 정하는 링크를 메일로 보내요.</p>' +
+        '<label>이메일<input type="email" id="g-femail" required autocomplete="username"></label>' +
+        '<p class="g-err" id="g-err"></p><button type="submit" id="g-btn">메일 보내기</button><button type="button" class="g-sub" id="g-back">로그인으로 돌아가기</button></form>');
+      $('#g-back').onclick = () => loginForm();
+      $('#g-forgot').onsubmit = async (e) => {
+        e.preventDefault(); const b = $('#g-btn'); b.disabled = true; $('#g-err').textContent = '';
+        const { error } = await sb.auth.resetPasswordForEmail($('#g-femail').value.trim(), { redirectTo: location.origin + location.pathname });
+        b.disabled = false;
+        if (error && /rate|seconds|limit/i.test(error.message)) { $('#g-err').textContent = '잠시 뒤에 다시 시도해 주세요. (메일은 1분에 한 번 보낼 수 있어요)'; return; }
+        showGate('<div class="g-card"><h1>메일을 확인해 주세요</h1><p>관리자 계정이 맞으면 몇 분 안에 메일이 와요. 메일의 링크를 누르면 새 비밀번호를 정하는 화면이 열려요. 링크는 한 번만 쓸 수 있고, 안 보이면 스팸함도 확인해 주세요.</p><button class="g-sub" id="g-back2">로그인으로 돌아가기</button></div>');
+        $('#g-back2').onclick = () => loginForm();
+      };
+    }
     const loginForm = (msg) => {
       showGate('<form class="g-card" id="g-login"><h1>관리자 로그인</h1><p>보테가 관리자 계정으로 들어와요.</p>' +
         '<label>이메일<input type="email" id="g-email" required autocomplete="username"></label>' +
         '<label>비밀번호<input type="password" id="g-pw" required autocomplete="current-password"></label>' +
-        '<p class="g-err" id="g-err">' + (msg || '') + '</p><button type="submit" id="g-btn">로그인</button></form>');
+        '<p class="g-err" id="g-err">' + (msg || '') + '</p><button type="submit" id="g-btn">로그인</button><button type="button" class="g-sub" id="g-forgot-btn">비밀번호를 잊었어요</button></form>');
+      $('#g-forgot-btn').onclick = () => forgotForm();
       $('#g-login').onsubmit = async (e) => {
         e.preventDefault(); const b = $('#g-btn'); b.disabled = true; $('#g-err').textContent = '';
         const { error } = await sb.auth.signInWithPassword({ email: $('#g-email').value.trim(), password: $('#g-pw').value });
@@ -327,6 +366,8 @@
       pushUI(sb, r.data);
       hideGate(); ready();
     }
+    if (isRecovery && s0.session) { newPwForm(); return; }
+    if (linkErr && !s0.session) { loginForm('비밀번호 재설정 링크가 만료됐거나 이미 썼어요. "비밀번호를 잊었어요"로 다시 받아 주세요.'); return; }
     check();
   }
 
