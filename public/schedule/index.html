@@ -59,6 +59,7 @@ table{border-collapse:separate;border-spacing:0}
 .grid thead th.low{background:light-dark(#fff3d6,#3a2f12)}
 .grid .nm{position:sticky;left:0;z-index:1;background:var(--bg);text-align:left;padding:4px 10px;box-shadow:inset -2px 0 0 var(--tl);white-space:nowrap;font-weight:700;font-size:15px}
 .grid .nm small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+@media (max-width:640px){.grid .nm{width:82px;min-width:82px;max-width:82px;padding:4px 6px;font-size:14px;white-space:normal;word-break:keep-all;line-height:1.25}.grid .nm small{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cell{width:36px;height:40px}}
 .grid tfoot td{font-size:13px;font-weight:700;padding:6px 2px}
 .ok{color:light-dark(#2f7a4f,#7fd3a0)}
 .bad{color:var(--red)}
@@ -1150,7 +1151,7 @@ function rGrid() {
   }).join('');
   if (PTS().length) h += '<tr class="pthr"><th class="nm" scope="row">알바</th><td colspan="' + D.length + '">' + (S.can.edit ? '칸을 누르면 근무(근)와 빠짐이 바뀌어요. 대=대타, 빠=고정 요일인데 빠짐' : '근=근무, 대=대타') + '</td></tr>' + PTS().map((p) => {
     const r = ptRow(p.id);
-    return '<tr><th class="nm" scope="row">' + (p.name ? esc(p.name) : '<span style="color:#c0392b">이름 없음</span>') + '<small>' + (ptTime(p) ? esc(ptTime(p)) : '시간 미입력') + ' · ' + r.filter(Boolean).length + '일</small></th>' + D.map((x) => {
+    return '<tr><th class="nm" scope="row">' + (p.name ? esc(p.name) : '<span style="color:#c0392b">이름 없음</span>') + '<small title="' + esc(ptTime(p)) + '">' + (ptTime(p) ? esc(p.s) + '~ · ' : '시간 없음 · ') + r.filter(Boolean).length + '일</small></th>' + D.map((x) => {
       const on = r[x.i], fx = ptFixed(p, x), sub = on && !fx, out = !on && fx;
       const txt = on ? (sub ? '대' : '근') : out ? '빠' : '·';
       const lab = esc(p.name) + ' ' + x.n + '일 ' + (on ? (sub ? '대타 근무' : '근무') : out ? '고정 근무일인데 빠짐' : '근무 없음');
@@ -1158,8 +1159,8 @@ function rGrid() {
     }).join('') + '</tr>';
   }).join('');
   h += '</tbody><tfoot><tr class="ed"><td class="nm">확인</td>' + D.map((x) => (ck.day[x.i] ? '<td class="bad" title="' + esc(ck.day[x.i]) + '">!</td>' : '<td class="ok">' + (ck.any ? '✓' : '') + '</td>')).join('') + '</tr>';
-  { const sn = slotNeed(); h += '<tr class="ed slotr"><td class="nm">인원<small>조식·런치·디너 (알바 포함) 기준 ' + sn.bf + '·' + sn.lu + '·' + sn.di + '</small></td>' + D.map((x) => { const sc = slotCount(x); return '<td class="slotc">' + SLOTS.map(([k, nm]) => '<span class="' + (sc[k] < (+sn[k] || 0) ? 'bad' : '') + '" title="' + nm + ' ' + sc[k] + '명">' + sc[k] + '</span>').join('') + '</td>'; }).join('') + '</tr>'; }
-  h += '<tr class="ed"><td class="nm">3명 운영<small>정직원 3명</small></td>' + D.map((x) => '<td><button class="lowbtn" data-low="' + x.i + '" aria-pressed="' + x.low + '" aria-label="' + x.n + '일 3명 운영' + (x.low && S.mon?.lowAuto?.[x.i] ? ' (자동)' : '') + '" title="' + (x.low && S.mon?.lowAuto?.[x.i] ? '자동으로 정한 3명 운영일' : '') + '">' + (x.low ? (S.mon?.lowAuto?.[x.i] ? '자3' : '3') : '+') + '</button></td>').join('') + '</tr></tfoot></table></div></div>';
+  { const sn = slotNeed(); h += '<tr class="ed slotr"><td class="nm">인원<small>조·런·디 ' + sn.bf + '·' + sn.lu + '·' + sn.di + '</small></td>' + D.map((x) => { const sc = slotCount(x); return '<td class="slotc">' + SLOTS.map(([k, nm]) => '<span class="' + (sc[k] < (+sn[k] || 0) ? 'bad' : '') + '" title="' + nm + ' ' + sc[k] + '명">' + sc[k] + '</span>').join('') + '</td>'; }).join('') + '</tr>'; }
+  h += '<tr class="ed"><td class="nm">3명 운영<small>정직원</small></td>' + D.map((x) => '<td><button class="lowbtn" data-low="' + x.i + '" aria-pressed="' + x.low + '" aria-label="' + x.n + '일 3명 운영' + (x.low && S.mon?.lowAuto?.[x.i] ? ' (자동)' : '') + '" title="' + (x.low && S.mon?.lowAuto?.[x.i] ? '자동으로 정한 3명 운영일' : '') + '">' + (x.low ? (S.mon?.lowAuto?.[x.i] ? '자3' : '3') : '+') + '</button></td>').join('') + '</tr></tfoot></table></div></div>';
   const hols = D.filter((x) => x.hol).map((x) => m + '/' + x.n + '(' + x.wd + ') ' + esc(x.hol) + (x.wh ? ' · 근무자 대체휴무' : ''));
   if (hols.length) h += '<p class="note">공휴일: ' + hols.join(' · ') + '</p>';
   if (!S.can.edit) {}
