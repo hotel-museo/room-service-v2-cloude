@@ -352,6 +352,7 @@ body.ro .ed,body:not(.own) .own{display:none!important}
     <div class="acts">
       <button class="btn ghost" id="thbtn" aria-label="화면 모드 바꾸기">🌙 다크</button>
       <button class="btn pri ed" id="gen" disabled>자동 생성</button>
+      <button class="btn pri ed" id="pub" disabled>배포하기</button>
       <button class="btn ghost ed" id="undo" disabled>되돌리기</button>
       <button class="btn ghost" id="copy">카톡용 복사</button>
     </div>
@@ -469,6 +470,7 @@ const ptOf = (id) => PTS().find((p) => p.id === id) || null;
 const ptFixed = (p, x) => !!p && Array.isArray(p.days) && p.days.includes(x.dow);
 function ptRow(id) {
   const D = days(), p = ptOf(id), a = S.mon?.pt?.[id];
+  if (!S.can?.edit && S.mon && !S.mon.cells) return D.map(() => false); // 배포 전 달은 직원에게 알바 일정도 안 보여요
   return D.map((x) => (Array.isArray(a) && a.length === D.length ? !!a[x.i] : ptFixed(p, x)));
 }
 function ptSetDay(id, i, on) {
@@ -1029,6 +1031,7 @@ function render() {
   document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.t === S.tab)));
   TABS.forEach((t) => { $('#v-' + t).hidden = t !== S.tab; });
   $('#gen').disabled = !(S.cfg && S.mon);
+  { const pb = $('#pub'), st = pubState(); pb.disabled = !(S.cfg && S.mon) || st === 'same'; pb.textContent = st === 'same' ? '배포됨 ✓' : '배포하기'; }
   $('#undo').disabled = !S.undo.length;
   $('#status').textContent = S.err || (!S.ready ? '불러오는 중…' : S.local ? '로그인하지 않아 이 기기에만 저장돼요.' : '');
   $('#status').hidden = !$('#status').textContent;
@@ -1081,6 +1084,7 @@ function rPtMe() {
   const el = $('#v-me');
   if (!S.mon) { el.innerHTML = '<p class="note">불러오는 중…</p>'; return; }
   const p = ptOf(S.uid), D = days(), { m } = parseYm(S.ym), r = ptRow(p.id), A = window.SCHX?.att?.() || {};
+  if (!S.mon.cells) { el.innerHTML = '<h2 style="margin-top:6px">' + esc(p.name) + '님 · ' + m + '월</h2><p class="note">' + m + '월 근무표가 아직 나오지 않았어요. 관리자가 배포하면 여기에 보여요.</p>'; return; }
   const ti = S.ym === todayStr.slice(0, 7) ? now.getDate() - 1 : -1;
   const hm = (t) => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
   let tot = 0, nd = 0, sub = 0, miss = 0;
@@ -1161,13 +1165,29 @@ function dayView() {
   }).join('');
   return h + '</div>';
 }
+/* 배포: 관리자가 '배포하기'를 눌러야 직원 앱에 보여요 (직원은 months/의 pub만 받아요) */
+const pubSnap = () => { const m = S.mon || {}; return clone({ cells: m.cells || {}, half: m.half || {}, fixed: m.fixed || {}, low: m.low || [], lowAuto: m.lowAuto || [], pt: m.pt || {}, ptm: m.ptm || {}, end: m.end || {} }); };
+function pubState() {
+  if (!S.mon) return 'none';
+  if (!S.mon.pub) return 'never';
+  const { at, ...p } = S.mon.pub;
+  return JSON.stringify(p) === JSON.stringify(pubSnap()) ? 'same' : 'dirty';
+}
+function pubBanner() {
+  if (!S.can.edit || !S.mon) return '';
+  const st = pubState(), m = parseYm(S.ym).m, at = S.mon.pub?.at ? new Date(S.mon.pub.at) : null;
+  const when = at ? (at.getMonth() + 1) + '/' + at.getDate() + ' ' + pad(at.getHours()) + ':' + pad(at.getMinutes()) : '';
+  if (st === 'same') return '<div class="openban"><b>' + m + '월 근무표 배포됨</b><span class="note">' + when + ' · 직원 앱에 지금 이 근무표가 보여요.</span></div>';
+  if (st === 'dirty') return '<div class="openban" style="border-color:#c98a00"><b>배포 안 된 수정이 있어요</b><span class="note">직원 앱에는 ' + when + ' 배포본이 보여요. 다 고친 뒤 위쪽 "배포하기"를 눌러 주세요.</span></div>';
+  return '<div class="openban" style="border-color:#c98a00"><b>' + m + '월 근무표는 아직 배포 전이에요</b><span class="note">직원 앱에는 안 보여요. 다 짠 뒤 위쪽 "배포하기"를 누르면 보여요.</span></div>';
+}
 function rGrid() {
   const el = $('#v-grid');
   if (!S.mon) { el.innerHTML = '<p class="note">근무표를 불러오는 중…</p>'; return; }
   const D = days(), staff = S.cfg.staff, ck = checks(), st = stats(), m = parseYm(S.ym).m, sh = S.cfg.shifts || {};
   const lowN = D.filter((x) => x.low).length, slots = D.reduce((a, x) => { const n = needOf(x); return a + Math.max(0, staff.length - (+n.A || 0) - (+n.C || 0) - (+n.D || 0)); }, 0);
   const reqs = S.can.appr ? reqsOf(S.ym) : [], pend = new Set(reqs.filter((r) => r.st === 'wait' && r.k !== 'H').map((r) => r.sid + ':' + r.d));
-  let h = '';
+  let h = pubBanner();
   if (S.can.appr) {
     const wantLink = S.docs.filter((d) => d.staffId && S.cfg.staff.some((p) => p.id === d.staffId) && linkOf(d.uid) !== d.staffId).length;
     if (wantLink && S.owner) h += '<div class="conf"><div class="cr"><b>계정 연결 요청 ' + wantLink + '건</b><button class="mini" data-goto="staff">직원·휴가 탭에서 확인</button></div></div>';
@@ -1796,6 +1816,14 @@ document.querySelector('nav').addEventListener('click', (e) => {
 addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS.includes(t)) { S.tab = t; render(); } });
 $('#prev').onclick = () => { S.ymPicked = true; S.ym = shiftYm(S.ym, -1); closePk(); watchMonth(); };
 $('#next').onclick = () => { S.ymPicked = true; S.ym = shiftYm(S.ym, 1); closePk(); watchMonth(); };
+$('#pub').onclick = () => {
+  if (!S.can.edit || !S.mon) return;
+  const m = parseYm(S.ym).m, ck = checks();
+  if (!confirm(m + '월 근무표를 직원 앱에 배포할까요?' + (ck.hard.length ? '\n(확인할 문제 ' + ck.hard.length + '건이 남아 있어요)' : ''))) return;
+  S.mon.end = (() => { const st = stats(), e = {}; for (const id in st) e[id] = st[id].end; return e; })();
+  S.mon.pub = { ...pubSnap(), at: Date.now() }; saveMon(); render();
+  toast(m + '월 근무표를 배포했어요. 직원 앱에 1분 안에 보여요.');
+};
 $('#gen').onclick = () => {
   if (!S.cfg?.staff?.length || !S.mon || !S.can.edit) return;
   snapUndo();

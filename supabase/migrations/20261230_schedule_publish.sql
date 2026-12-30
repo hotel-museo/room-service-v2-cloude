@@ -1,0 +1,2 @@
+-- 직원 앱에는 관리자가 '배포하기'로 저장한 근무표(months/의 pub)만 보내요.
+-- (실제 함수 본문은 Supabase migration schedule_publish 와 같음: sch_load 의 months 를 data->'pub' 로 바꿈)
