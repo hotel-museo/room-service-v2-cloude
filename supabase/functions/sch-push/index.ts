@@ -1,4 +1,4 @@
-// 보테가 근무 스케줄: 관리자 휴대폰으로 웹 푸시 알림 보내기
+// 보테가 근무 스케줄: 관리자(aud 없음) 또는 직원(aud: 'staff') 휴대폰으로 웹 푸시 알림 보내기
 // DB(pg_net)만 부를 수 있도록 vault의 비밀값(x-sch-secret)을 확인해요.
 import webpush from "npm:web-push@3.6.7";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -24,15 +24,17 @@ Deno.serve(async (req) => {
     webpush.setVapidDetails("mailto:hotel_museo@naver.com", cfg!.vapid_public, cfg!.vapid_private);
   }
   if (!same(req.headers.get("x-sch-secret") ?? "", cfg!.secret)) return new Response("no", { status: 401 });
-  let msg: { title?: string; body?: string; url?: string; tag?: string } = {};
+  let msg: { title?: string; body?: string; url?: string; tag?: string; aud?: string } = {};
   try { msg = await req.json(); } catch { return new Response("bad", { status: 400 }); }
+  const staff = msg.aud === "staff";
+  const table = staff ? "sch_staff_push" : "sch_push_subs";
   const payload = JSON.stringify({
     title: String(msg.title ?? "보테가 근무").slice(0, 80),
     body: String(msg.body ?? "").slice(0, 220),
-    url: /^admin\.html(#[a-z]+)?$/.test(String(msg.url ?? "")) ? msg.url : "admin.html",
+    url: staff ? "index.html" : /^admin\.html(#[a-z]+)?$/.test(String(msg.url ?? "")) ? msg.url : "admin.html",
     tag: String(msg.tag ?? "sch").slice(0, 60),
   });
-  const { data: subs } = await sb.from("sch_push_subs").select("endpoint,p256dh,auth");
+  const { data: subs } = await sb.from(table).select("endpoint,p256dh,auth");
   let sent = 0, gone = 0;
   await Promise.all((subs ?? []).map(async (s) => {
     try {
@@ -40,7 +42,7 @@ Deno.serve(async (req) => {
       sent++;
     } catch (e) {
       const code = (e as { statusCode?: number })?.statusCode;
-      if (code === 404 || code === 410) { await sb.from("sch_push_subs").delete().eq("endpoint", s.endpoint); gone++; }
+      if (code === 404 || code === 410) { await sb.from(table).delete().eq("endpoint", s.endpoint); gone++; }
       else console.error("push fail", code);
     }
   }));

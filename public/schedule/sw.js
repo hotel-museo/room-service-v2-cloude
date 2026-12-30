@@ -1,4 +1,4 @@
-// 보테가 근무 스케줄: 관리자 알림 받기
+// 보테가 근무 스케줄: 관리자 승인 알림 / 직원 근무표 알림
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', (e) => {
@@ -18,7 +18,8 @@ self.addEventListener('notificationclick', (e) => {
   const url = new URL((e.notification.data && e.notification.data.url) || 'admin.html', self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
     for (const c of cs) {
-      if (c.url.includes('/schedule/admin.html')) { if ('navigate' in c) c.navigate(url); return c.focus(); }
+      const want = url.includes('/schedule/admin.html') ? '/schedule/admin.html' : '/schedule/';
+      if (c.url.includes(want) && (want !== '/schedule/' || !c.url.includes('admin.html'))) { if ('navigate' in c) c.navigate(url); return c.focus(); }
     }
     return self.clients.openWindow(url);
   }));

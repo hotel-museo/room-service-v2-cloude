@@ -1,0 +1,3 @@
+-- 직원(알바 포함) 근무표 배포 알림: sch_staff_push 표(RLS 켬, 정책 없음 → 함수로만 접근),
+-- sch_staff_push_sub / sch_staff_push_unsub (직원 등록 토큰 확인), sch_notify_staff, sch_pub_notify 트리거.
+-- 실제 적용 SQL은 Supabase migration 'schedule_staff_push' 와 같음.
