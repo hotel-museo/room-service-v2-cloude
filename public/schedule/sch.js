@@ -184,6 +184,18 @@
       unregister: async (sid) => must(await sb.rpc('sch_admin_unregister', { p_staff: sid })),
       devices: async () => must(await sb.from('sch_devices').select('staff_id,created_at,last_used')),
       attStaff: async () => must(await sb.rpc('sch_admin_att_staff')),
+      // 배포한 달 잠금 풀기: 비밀번호를 다시 확인한 뒤 서버에 30분 잠금 해제를 요청 (팀장 계정만)
+      unlock: async (ym, pw) => {
+        const { data: u } = await sb.auth.getUser();
+        const em = u?.user?.email || me.email;
+        const { error } = await sb.auth.signInWithPassword({ email: em, password: pw });
+        if (error) throw new Error('비밀번호가 맞지 않습니다.');
+        const r = must(await sb.rpc('sch_unlock_month', { p_ym: ym }));
+        if (!r || !r.ok) throw new Error(r?.error === 'owner' ? '팀장 계정만 풀 수 있습니다.' : '비밀번호 확인이 끝나지 않았습니다. 다시 해 주세요.');
+        return r.until;
+      },
+      lock: async (ym) => must(await sb.rpc('sch_lock_month', { p_ym: ym })),
+      unlockState: async () => must(await sb.rpc('sch_unlock_state')),
     };
     load().then(schedule);
   }

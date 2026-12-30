@@ -93,8 +93,8 @@ table{border-collapse:separate;border-spacing:0}
 .balb .bf{font-size:11px;color:var(--mute)}.balb .bf i{font-style:normal;font-weight:800;border-radius:5px;padding:0 4px;margin-left:2px}
 .balb .bf i.m{color:#c0392b;background:light-dark(#fdecea,#3d1f1c)}.balb .bf i.p{color:#1a7f4b;background:light-dark(#e6f4ee,#1d3a30)}
 #ptpk{position:fixed;inset:0;z-index:40;background:#0006;display:grid;place-items:center;padding:16px}
-#ptpk .ptbox{background:var(--bg);border-radius:18px;padding:16px;width:min(420px,100%);max-height:90vh;overflow:auto}
-#ptpk h3{margin:0}#ptpk .note{margin:2px 0 10px}
+#ptpk .ptbox,#unlk .ptbox{background:var(--bg);border-radius:18px;padding:16px;width:min(420px,100%);max-height:90vh;overflow:auto}
+#ptpk h3,#unlk h3{margin:0}#ptpk .note,#unlk .note{margin:2px 0 10px}
 .ptopt{display:flex;align-items:center;gap:10px;width:100%;border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:6px;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .ptopt .cell{width:34px;height:34px;font-size:15px;display:grid;place-items:center}.ptopt span{flex:1;font-weight:600}.ptopt small{color:var(--mute)}
 .ptopt.on{border:2px solid var(--g);background:light-dark(#eef8f3,#1c2e28)}
@@ -108,6 +108,8 @@ tr.pthr th,tr.pthr td{background:var(--soft);font-size:12px;padding:6px}
 .fx::after{content:"";position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.8}
 .wn{box-shadow:inset 0 0 0 2px var(--red)}
 .rq{outline:2px dashed var(--red);outline-offset:-2px}
+.chg{box-shadow:inset 0 0 0 3px #f2b705!important}
+#unlk{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:60;padding:16px}#unlk[hidden]{display:none}
 .lowbtn{width:40px;height:30px;border-radius:7px;border:1px dashed var(--line);background:transparent;color:var(--mute);font-size:13px;padding:0}
 .lowbtn[aria-pressed=true]{background:light-dark(#ffe7a8,#5a4614);color:light-dark(#5a3c00,#ffe7a8);border-style:solid;border-color:transparent;font-weight:700}
 .tbl{width:100%;font-size:15px}
@@ -399,7 +401,7 @@ body.ro .ed,body:not(.own) .own{display:none!important}
 
 <script>window.SCH_MODE = "admin";</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
-<script src="sch.js?v=fb6d71a3ea"></script>
+<script src="sch.js?v=9d6ddf9558"></script>
 <script>
 {
 const $ = (s) => document.querySelector(s);
@@ -1022,12 +1024,17 @@ function saveAcl() {
 function saveMon() {
   const st = stats(); S.mon.end = {}; for (const id in st) S.mon.end[id] = st[id].end;
   S.mon.updated = Date.now();
-  if (S.local) { ls.set('m' + S.ym, S.mon); return; }
-  monSaving++; db.doc('months/' + S.ym).set(clone(S.mon)).catch(fail).finally(() => { monSaving--; });
+  if (S.local) { ls.set('m' + S.ym, S.mon); return Promise.resolve(true); }
+  if (mLocked()) {
+    toast(parseYm(S.ym).m + '월은 배포 후 잠겨 있어서 저장하지 않았습니다.');
+    const ym = S.ym; db.doc('months/' + ym).get().then((sn) => { if (ym === S.ym && sn.exists) { S.mon = clone(sn.data()); render(); } }).catch(() => {});
+    return Promise.resolve(false);
+  }
+  monSaving++; return db.doc('months/' + S.ym).set(clone(S.mon)).then(() => true, (e) => { fail(e); return false; }).finally(() => { monSaving--; });
 }
 function snapUndo() { S.undo.push(JSON.stringify(S.mon)); if (S.undo.length > 30) S.undo.shift(); }
 function watchMonth() {
-  unMon?.(); unMon = null; S.mon = null; S.prev = null; S.undo = [];
+  unMon?.(); unMon = null; S.mon = null; S.prev = null; S.undo = []; loadUnl();
   const ym = S.ym, pv = shiftYm(ym, -1);
   if (S.local) { S.mon = ls.get('m' + ym) || {}; S.prev = ls.get('m' + pv); render(); return; }
   // 시행 첫 달(startYm) 이전 달 근무는 없는 것으로 봐요 (연속 근무·잔여 계산에서 빼요)
@@ -1064,6 +1071,7 @@ function render() {
   document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.t === S.tab)));
   TABS.forEach((t) => { $('#v-' + t).hidden = t !== S.tab; });
   $('#gen').disabled = !(S.cfg && S.mon);
+  { const L = mLocked(); $('#gen').hidden = L; $('#undo').hidden = L; }
   { const pb = $('#pub'), st = pubState(); pb.disabled = !(S.cfg && S.mon) || st === 'same'; pb.textContent = st === 'same' ? '배포됨 ✓' : '배포하기'; }
   $('#undo').disabled = !S.undo.length;
   $('#status').textContent = S.err || (!S.ready ? '불러오는 중…' : S.local ? '로그인하지 않아 이 기기에만 저장돼요.' : '');
@@ -1222,9 +1230,62 @@ function balCard(p, st, m) {
 }
 /* 배포: 관리자가 '배포하기'를 눌러야 직원 앱에 보여요 (직원은 months/의 pub만 받아요) */
 const pubSnap = () => { const m = S.mon || {}; return clone({ cells: m.cells || {}, half: m.half || {}, fixed: m.fixed || {}, low: m.low || [], lowAuto: m.lowAuto || [], pt: m.pt || {}, ptm: m.ptm || {}, pts: m.pts || {}, end: m.end || {} }); };
-/* 배포한 달은 휴무 신청 승인·반려 버튼을 숨긴다 (잘못 누름 방지). '다시 열기'는 이 화면에서만 잠깐 풀림 */
-function apLock() { return !!(S.mon && S.mon.pub) && !(S.apOpen && S.apOpen[S.ym]); }
-function apLockNote() { return '<div class="conf"><div class="cr"><b>' + parseYm(S.ym).m + '월은 배포된 근무표라 휴무 신청 승인·반려 버튼을 숨겼습니다.</b><button class="mini" data-apopen="1">승인·반려 다시 열기</button></div></div>'; }
+/* 배포한 달 잠금: 배포한 뒤에는 팀장만, 비밀번호를 다시 넣어야 30분 동안 고칠 수 있다 (DB에서도 막음) */
+function mLocked() { return !S.local && !!(S.mon && S.mon.pub) && !((S.unl || {})[S.ym] > Date.now()); }
+const apLock = mLocked;
+function apLockNote() { return '<div class="conf"><div class="cr"><b>' + parseYm(S.ym).m + '월은 배포된 근무표라 휴무 신청 승인·반려 버튼을 숨겼습니다.</b>' + (S.owner ? '<button class="mini" data-unlk="1">수정하기 (비밀번호)</button>' : '<span class="note">팀장만 수정할 수 있습니다.</span>') + '</div></div>'; }
+function guardEdit() {
+  if (!S.can.edit) return false;
+  if (mLocked()) { askUnlock(); return false; }
+  return true;
+}
+function loadUnl() { if (!S.local && window.SCHX?.unlockState) window.SCHX.unlockState().then((o) => { S.unl = o || {}; render(); }).catch(() => {}); }
+function askUnlock() {
+  const m = parseYm(S.ym).m;
+  if (!S.owner) { toast(m + '월 근무표는 배포됐습니다. 배포한 근무표는 팀장만 고칠 수 있습니다.'); return; }
+  if (!window.SCHX?.unlock) { toast('잠금을 풀 수 없습니다. 새로고침해 주세요.'); return; }
+  let dlg = $('#unlk'); if (!dlg) { dlg = document.createElement('div'); dlg.id = 'unlk'; document.body.appendChild(dlg); }
+  dlg.innerHTML = '<form class="ptbox" role="dialog" aria-label="근무표 잠금 풀기"><h3>' + m + '월 근무표 수정하기</h3><p class="note">배포한 근무표입니다. 로그인 비밀번호를 다시 넣으면 30분 동안 고칠 수 있습니다. 다 고친 뒤 배포하기를 누르면 다시 잠깁니다.</p><input class="in" type="password" id="unlk-pw" autocomplete="current-password" placeholder="비밀번호" aria-label="비밀번호" style="width:100%;margin:8px 0"><p class="note" id="unlk-err" style="color:var(--red)"></p><p class="acts" style="margin:0"><button class="btn go" type="submit">잠금 풀기</button><button class="btn sub" type="button" data-x="1">취소</button></p></form>';
+  dlg.hidden = false; setTimeout(() => $('#unlk-pw')?.focus(), 50);
+  const close = () => { dlg.hidden = true; dlg.innerHTML = ''; };
+  dlg.onclick = (e) => { if (e.target === dlg || e.target.closest('[data-x]')) close(); };
+  dlg.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault();
+    const inp = $('#unlk-pw'), pw = inp.value, ym = S.ym, btn = e.target.querySelector('[type=submit]');
+    if (!pw) return;
+    btn.disabled = true; $('#unlk-err').textContent = '';
+    try {
+      const until = await window.SCHX.unlock(ym, pw);
+      S.unl = { ...(S.unl || {}), [ym]: until }; close(); render();
+      toast(m + '월 근무표를 30분 동안 고칠 수 있습니다.');
+    } catch (er) { inp.value = ''; $('#unlk-err').textContent = er?.message || '잠금을 풀지 못했습니다.'; btn.disabled = false; }
+  };
+}
+function relock(ym) { if (S.unl) delete S.unl[ym]; window.SCHX?.lock?.(ym).catch(() => {}); }
+/* 배포본과 지금 근무표 비교 (바뀐 칸 목록) */
+function pubDiff() {
+  if (!S.mon?.pub || !S.cfg) return { list: [], set: new Set() };
+  const P = S.mon.pub, D = days(), m = parseYm(S.ym).m, list = [], set = new Set();
+  const lab = (v) => (CODES[v] ? CODES[v].t : '·');
+  S.cfg.staff.forEach((p) => {
+    const a = orderOffs((P.cells?.[p.id] || []).slice()), b = shown(p.id);
+    D.forEach((x) => { const u = a[x.i] || '', v = b[x.i] || ''; if (u !== v) { set.add(p.id + ':' + x.i); list.push(m + '/' + x.n + ' ' + p.name + ' ' + lab(u) + '→' + lab(v)); } });
+  });
+  D.forEach((x) => { if (!!P.low?.[x.i] !== !!S.mon.low?.[x.i]) { set.add('low:' + x.i); list.push(m + '/' + x.n + ' 3명 운영 ' + (S.mon.low?.[x.i] ? '추가' : '빠짐')); } });
+  PTS().forEach((p) => D.forEach((x) => {
+    const was = JSON.stringify([!!P.pt?.[p.id]?.[x.i], P.pts?.[p.id]?.[x.i] || null]), now = JSON.stringify([!!S.mon.pt?.[p.id]?.[x.i], S.mon.pts?.[p.id]?.[x.i] || null]);
+    if (was !== now) { set.add('pt' + p.id + ':' + x.i); list.push(m + '/' + x.n + ' ' + p.name + '(알바) 바뀜'); }
+  }));
+  return { list, set };
+}
+function revertPub() {
+  if (!S.mon?.pub || !guardEdit()) return;
+  const n = pubDiff().list.length; if (!n) { toast('바뀐 칸이 없습니다.'); return; }
+  if (!confirm('배포 후 바뀐 ' + n + '칸을 모두 배포한 상태로 되돌릴까요?')) return;
+  snapUndo();
+  const P = S.mon.pub; ['cells', 'half', 'fixed', 'low', 'lowAuto', 'pt', 'ptm', 'pts'].forEach((k) => { S.mon[k] = clone(P[k] ?? (k === 'low' || k === 'lowAuto' ? [] : {})); });
+  saveMon(); render(); toast('배포한 상태로 되돌렸습니다.');
+}
 function pubState() {
   if (!S.mon) return 'none';
   if (!S.mon.pub) return 'never';
@@ -1235,8 +1296,16 @@ function pubBanner() {
   if (!S.can.edit || !S.mon) return '';
   const st = pubState(), m = parseYm(S.ym).m, at = S.mon.pub?.at ? new Date(S.mon.pub.at) : null;
   const when = at ? (at.getMonth() + 1) + '/' + at.getDate() + ' ' + pad(at.getHours()) + ':' + pad(at.getMinutes()) : '';
-  if (st === 'same') return '<div class="openban"><b>' + m + '월 근무표 배포됨</b><span class="note">' + when + ' · 직원 앱에 지금 이 근무표가 보여요.</span></div>';
-  if (st === 'dirty') return '<div class="openban" style="border-color:#c98a00"><b>배포 안 된 수정이 있어요</b><span class="note">직원 앱에는 ' + when + ' 배포본이 보여요. 다 고친 뒤 위쪽 "배포하기"를 눌러 주세요.</span></div>';
+  let lk = '';
+  if (S.mon.pub) {
+    const u = (S.unl || {})[S.ym];
+    if (mLocked()) lk = '<div class="openban lockban"><b>🔒 ' + m + '월 · 배포됨 · 잠김</b><span class="note">' + (S.owner ? '실수로 바뀌지 않게 잠가 두었습니다. 고치려면 수정하기를 눌러 비밀번호를 넣어 주세요.' : '배포한 근무표는 팀장만 고칠 수 있습니다.') + '</span>' + (S.owner ? '<button class="mini" data-unlk="1">수정하기</button>' : '') + '</div>';
+    else { const t = new Date(u); lk = '<div class="openban" style="border-color:#c98a00"><b>🔓 수정 중 · ' + pad(t.getHours()) + ':' + pad(t.getMinutes()) + '까지</b><span class="note">다 고친 뒤 배포하기를 누르면 다시 잠깁니다.</span><button class="mini" data-relock="1">지금 다시 잠그기</button></div>'; }
+    const df = pubDiff();
+    if (df.list.length) lk += '<div class="conf chgbox"><h3>배포 후 바뀐 칸 ' + df.list.length + '개 <span class="note">(노란 테두리)</span></h3><p class="note">' + df.list.slice(0, 30).map(esc).join(' · ') + (df.list.length > 30 ? ' 외 ' + (df.list.length - 30) + '개' : '') + '</p>' + (S.owner ? '<p class="acts" style="margin:6px 0 0"><button class="mini" data-revert="1">배포한 상태로 되돌리기</button></p>' : '') + '</div>';
+  }
+  if (st === 'same') return lk + '<div class="openban"><b>' + m + '월 근무표 배포됨</b><span class="note">' + when + ' · 직원 앱에 지금 이 근무표가 보여요.</span></div>';
+  if (st === 'dirty') return lk + '<div class="openban" style="border-color:#c98a00"><b>배포 안 된 수정이 있어요</b><span class="note">직원 앱에는 ' + when + ' 배포본이 보여요. 다 고친 뒤 위쪽 "배포하기"를 눌러 주세요.</span></div>';
   return '<div class="openban" style="border-color:#c98a00"><b>' + m + '월 근무표는 아직 배포 전이에요</b><span class="note">직원 앱에는 안 보여요. 다 짠 뒤 위쪽 "배포하기"를 누르면 보여요.</span></div>';
 }
 function openPtPick(id, i) {
@@ -1292,13 +1361,14 @@ function rGrid() {
   h += dayView() + '<div class="tblview"><p class="mobonly"><button class="mini" data-vt="list">날짜별로 보기</button></p><div class="strip">' + ['A', 'C', 'D', 'B'].map((k) => chip(k, CODES[k].l.replace(' (마감)', '') + ' ' + (sh[k]?.s || '') + '–' + (sh[k]?.e || '') + (k === 'B' ? ' (직접 넣기)' : ''))).join('') + chip('S', '대체') + chip('Y', '연차') + chip('M', '월차') + chip('X', '연장소진') + chip('V', '') + chip('K', '') + chip('P', '') + '</div>';
   h += '<p class="note">이번 달 휴무 자리 ' + slots + '일 · 1인 평균 ' + (Math.round((slots / Math.max(1, staff.length)) * 10) / 10) + '일' + (lowN ? ' · 3명 운영일 ' + lowN + '일' : '') + '.' + (S.can.edit ? ' 칸을 눌러 근무를 직접 정하면 점이 찍히고, 다시 생성해도 그대로 남아요. "D반"은 연장소진(반차)이에요.' : ' "D반"은 연장소진(반차)이에요.') + '</p>';
   h += '<div class="scroll"><table class="grid"><thead><tr><th class="nm">직원</th>' + D.map((x) => '<th class="' + (x.hol || x.dow === 0 ? 'sun' : x.dow === 6 ? 'sat' : '') + (x.low ? ' low' : '') + (x.dow === 1 ? ' dsep' : '') + '"' + (x.hol ? ' title="' + esc(x.hol) + '"' : '') + '><b>' + x.n + '</b>' + x.wd + '</th>').join('') + '</tr></thead><tbody>';
+  const CHG = pubDiff().set;
   h += staff.map((p) => {
     const { c, f, h: hf } = row(p.id), sc = orderOffs(c.slice());
     return '<tr><th class="nm" scope="row">' + esc(p.name) + '<small>' + esc(p.role) + ' · 휴 ' + st[p.id].off + '</small></th>' + D.map((x) => {
       const v = sc[x.i], k = CODES[v], w = ck.cell[p.id + ':' + x.i], rq = pend.has(p.id + ':' + x.i), half = hf[x.i] && isW(v);
       const txt = k ? k.t + (half ? '반' : '') : '·';
       const lab = esc(p.name) + ' ' + x.n + '일 ' + (k ? esc(cellLabel(v, hf[x.i])) : '미정') + (rq ? ', 휴무 신청 대기' : '') + (w ? ', ' + esc(w) : '');
-      return '<td' + (x.dow === 1 ? ' class="dsep"' : '') + '><button class="cell c-' + (v || 'E') + (txt.length > 1 ? ' two' : '') + (f[x.i] && v ? ' fx' : '') + (w ? ' wn' : '') + (rq ? ' rq' : '') + '" data-p="' + esc(p.id) + '" data-d="' + x.i + '" aria-label="' + lab + '" title="' + lab + '"' + (S.can.edit ? '' : ' disabled') + '>' + txt + '</button></td>';
+      return '<td' + (x.dow === 1 ? ' class="dsep"' : '') + '><button class="cell c-' + (v || 'E') + (txt.length > 1 ? ' two' : '') + (f[x.i] && v ? ' fx' : '') + (w ? ' wn' : '') + (rq ? ' rq' : '') + (CHG.has(p.id + ':' + x.i) ? ' chg' : '') + '" data-p="' + esc(p.id) + '" data-d="' + x.i + '" aria-label="' + lab + '" title="' + lab + '"' + (S.can.edit ? '' : ' disabled') + '>' + txt + '</button></td>';
     }).join('') + '</tr>';
   }).join('');
   if (PTS().length) h += '<tr class="pthr"><th class="nm" scope="row">알바</th><td colspan="' + D.length + '">' + (S.can.edit ? '칸을 누르면 근무·대타 시간대를 골라요. 근=고정 근무, 조·런·디=조식·런치·디너 대타, 대=대타, 빠=고정일인데 빠짐' : '근=근무, 조·런·디=조식·런치·디너 대타') + '</td></tr>' + PTS().map((p) => {
@@ -1307,7 +1377,7 @@ function rGrid() {
       const dd = ptDay(p, x), on = dd.on, fx = dd.fx, sub = on && dd.sub, out = !on && fx;
       const txt = on ? dd.txt : out ? '빠' : '·';
       const lab = esc(p.name) + ' ' + x.n + '일 ' + (on ? dd.lab + ' ' + ptDayTime(dd) : out ? '고정 근무일인데 빠짐' : '근무 없음');
-      return '<td' + (x.dow === 1 ? ' class="dsep"' : '') + '><button class="cell ' + (on ? 'c-T' + (sub ? ' sub' : '') : 'c-E' + (out ? ' ptout' : '')) + '" data-pt="' + esc(p.id) + '" data-d="' + x.i + '" aria-label="' + lab + '" title="' + lab + '"' + (S.can.edit ? '' : ' disabled') + '>' + txt + '</button></td>';
+      return '<td' + (x.dow === 1 ? ' class="dsep"' : '') + '><button class="cell ' + (on ? 'c-T' + (sub ? ' sub' : '') : 'c-E' + (out ? ' ptout' : '')) + (CHG.has('pt' + p.id + ':' + x.i) ? ' chg' : '') + '" data-pt="' + esc(p.id) + '" data-d="' + x.i + '" aria-label="' + lab + '" title="' + lab + '"' + (S.can.edit ? '' : ' disabled') + '>' + txt + '</button></td>';
     }).join('') + '</tr>';
   }).join('');
   h += '</tbody><tfoot><tr class="ed"><td class="nm">확인</td>' + D.map((x) => (ck.day[x.i] ? '<td class="bad" title="' + esc(ck.day[x.i]) + '">!</td>' : '<td class="ok">' + (ck.any ? '✓' : '') + '</td>')).join('') + '</tr>';
@@ -1681,7 +1751,9 @@ document.addEventListener('click', (e) => {
   if (e.target.id === 'x-sched') { exportSched(); return; }
   if (e.target.id === 'x-ot' || e.target.id === 'x-ot2') { exportOt(); return; }
   const ok = e.target.closest('[data-ok]'), no = e.target.closest('[data-no]');
-  if (e.target.closest('[data-apopen]')) { if (!S.can.appr) return; if (!confirm(parseYm(S.ym).m + '월은 이미 배포했습니다. 승인·반려 버튼을 다시 열까요?\n(바꾼 뒤에는 배포하기를 다시 눌러야 직원에게 보입니다)')) return; S.apOpen = { ...(S.apOpen || {}), [S.ym]: true }; render(); return; }
+  if (e.target.closest('[data-unlk]')) { if (S.can.edit && S.mon) askUnlock(); return; }
+  if (e.target.closest('[data-relock]')) { relock(S.ym); render(); toast(parseYm(S.ym).m + '월 근무표를 다시 잠갔습니다.'); return; }
+  if (e.target.closest('[data-revert]')) { revertPub(); return; }
   if ((ok || no) && S.can.appr && S.mon && !apLock()) { const r = findReq((ok || no).dataset[ok ? 'ok' : 'no']); if (!r) return; ok ? approve(r) : reject(r); saveMon(); flushSt(); render(); }
 });
 $('#v-me').addEventListener('click', (e) => { if (e.target.closest('[data-past]')) { S.showPast = true; rMe(); } });
@@ -1798,11 +1870,11 @@ $('#v-grid').addEventListener('click', (e) => {
   const rj = e.target.closest('[data-rejday]');
   if (rj) { if (!S.can.appr || apLock()) return; const d = +rj.dataset.rejday; reqsOf(S.ym).filter((r) => r.d === d && r.st === 'wait' && AUTO.includes(r.k)).forEach(reject); saveMon(); flushSt(); render(); return; }
   const ptc = e.target.closest('[data-pt]');
-  if (ptc) { if (S.can.edit && S.mon) openPtPick(ptc.dataset.pt, +ptc.dataset.d); return; }
-  const c = e.target.closest('.cell'); if (c) { if (S.can.edit) openPk(c); return; }
+  if (ptc) { if (S.mon && guardEdit()) openPtPick(ptc.dataset.pt, +ptc.dataset.d); return; }
+  const c = e.target.closest('.cell'); if (c) { if (guardEdit()) openPk(c); return; }
   const l = e.target.closest('[data-low]');
   if (l && S.can.edit && wk4() && days()[+l.dataset.low]?.we && !days()[+l.dataset.low]?.low) { toast('주말은 4명 운영이에요. 규칙 탭에서 바꿀 수 있어요.'); return; }
-  if (l && S.can.edit) { const N = daysIn(S.ym), i = +l.dataset.low; snapUndo(); const low = Array.from({ length: N }, (_, k) => !!S.mon.low?.[k]); low[i] = !low[i]; S.mon.low = low; if (Array.isArray(S.mon.lowAuto)) { S.mon.lowAuto = S.mon.lowAuto.slice(); S.mon.lowAuto[i] = false; } saveMon(); render(); document.querySelector('[data-low="' + i + '"]')?.focus(); }
+  if (l && guardEdit()) { const N = daysIn(S.ym), i = +l.dataset.low; snapUndo(); const low = Array.from({ length: N }, (_, k) => !!S.mon.low?.[k]); low[i] = !low[i]; S.mon.low = low; if (Array.isArray(S.mon.lowAuto)) { S.mon.lowAuto = S.mon.lowAuto.slice(); S.mon.lowAuto[i] = false; } saveMon(); render(); document.querySelector('[data-low="' + i + '"]')?.focus(); }
 });
 $('#v-grid').addEventListener('change', (e) => {
   const t = e.target; if (!t.dataset.bp) return;
@@ -1909,15 +1981,16 @@ addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TAB
 $('#prev').onclick = () => { S.ymPicked = true; S.ym = shiftYm(S.ym, -1); closePk(); watchMonth(); };
 $('#next').onclick = () => { S.ymPicked = true; S.ym = shiftYm(S.ym, 1); closePk(); watchMonth(); };
 $('#pub').onclick = () => {
-  if (!S.can.edit || !S.mon) return;
+  if (!S.mon || !guardEdit()) return;
   const m = parseYm(S.ym).m, ck = checks();
   if (!confirm(m + '월 근무표를 직원 앱에 배포할까요?' + (ck.hard.length ? '\n(확인할 문제 ' + ck.hard.length + '건이 남아 있어요)' : ''))) return;
   S.mon.end = (() => { const st = stats(), e = {}; for (const id in st) e[id] = st[id].end; return e; })();
-  S.mon.pub = { ...pubSnap(), at: Date.now() }; saveMon(); render();
+  S.mon.pub = { ...pubSnap(), at: Date.now() }; const ym = S.ym; saveMon().then((ok) => { if (ok) { relock(ym); render(); } }); render();
   toast(m + '월 근무표를 배포했어요. 직원 앱에 1분 안에 보여요.');
 };
 $('#gen').onclick = () => {
-  if (!S.cfg?.staff?.length || !S.mon || !S.can.edit) return;
+  if (!S.cfg?.staff?.length || !S.mon || !guardEdit()) return;
+  if (S.mon.pub && !confirm(parseYm(S.ym).m + '월은 이미 배포한 근무표입니다. 자동 생성하면 근무표 전체가 다시 짜집니다. 계속할까요?')) return;
   snapUndo();
   let ok = [], conf = [];
   if (S.can.appr) {
@@ -1928,7 +2001,7 @@ $('#gen').onclick = () => {
   const ck = checks();
   toast((ok.length ? '휴무 신청 ' + ok.length + '건을 반영했어요. ' : '') + (conf.length ? '겹친 신청 ' + conf.length + '일은 골라주세요. ' : '') + (ck.hard.length ? '확인할 곳이 ' + ck.hard.length + '곳 있어요.' : '모든 조건을 지켰어요.'));
 };
-$('#undo').onclick = () => { if (!S.can.edit) return; const s = S.undo.pop(); if (!s) return; S.mon = JSON.parse(s); saveMon(); render(); };
+$('#undo').onclick = () => { if (!guardEdit()) return; const s = S.undo.pop(); if (!s) return; S.mon = JSON.parse(s); saveMon(); render(); };
 $('#copy').onclick = async () => {
   if (!S.cfg || !S.mon || !S.can.copy) return;
   const D = days(), { y, m } = parseYm(S.ym), sh = S.cfg.shifts || {};
@@ -2004,7 +2077,7 @@ async function boot() {
       try { S.uid = await u.id(); } catch {}
     }
     S.userKnown = true;
-    render();
+    render(); loadUnl();
   }).catch(() => { S.userKnown = true; render(); });
   db.doc('acl/main').onSnapshot((sn) => {
     if (aclSaving) return;
