@@ -380,7 +380,7 @@ body.ro .ed,body:not(.own) .own{display:none!important}
       <button class="btn pri ed" id="gen" disabled>자동 생성</button>
       <button class="btn pri ed" id="pub" disabled>배포하기</button>
       <button class="btn ghost ed" id="undo" disabled>되돌리기</button>
-      <button class="btn ghost" id="copy">카톡용 복사</button>
+      <button class="btn ghost" id="copy">카톡용 이미지</button>
     </div>
   </div>
   <nav role="tablist">
@@ -2056,23 +2056,73 @@ $('#gen').onclick = () => {
 };
 $('#offk').onclick = () => { if (!guardEdit()) return; S.offMode = S.offMode ? false : 'O'; render(); if (S.offMode) toast('휴무·A·C·D 중 고른 뒤 직원 칸을 눌러 고정하세요.'); };
 $('#undo').onclick = () => { if (!guardEdit()) return; const s = S.undo.pop(); if (!s) return; S.mon = JSON.parse(s); saveMon(); render(); };
+/* 카톡용 이미지: 근무표를 그림으로 그려 클립보드에 복사 (안 되면 공유·저장) */
+function schedCanvas() {
+  const D = days(), { y, m } = parseYm(S.ym), sh = S.cfg.shifts || {}, staff = S.cfg.staff;
+  const pts = PTS().filter((p) => D.some((x) => ptDay(p, x).on));
+  const rows = staff.map((p) => ({ name: p.name, sub: p.role || '', cells: (() => { const sc = shown(p.id); return D.map((x) => { const v = sc[x.i]; return v ? { t: (CODES[v]?.t || v) + (row(p.id).h[x.i] && isW(v) ? '반' : ''), k: v } : { t: '', k: '' }; }); })() }))
+    .concat(pts.map((p) => ({ name: p.name, sub: '알바', pt: true, cells: D.map((x) => { const d = ptDay(p, x); return d.on ? { t: d.txt || '근', k: 'T' } : { t: '', k: '' }; }) })));
+  const halves = [D.slice(0, 16), D.slice(16)];
+  const SC = 2, CW = 44, CH = 34, NW = 88, HH = 40, GAP = 22, PAD = 18, TOP = 70;
+  const W = PAD * 2 + NW + CW * 16, H = TOP + halves.length * (HH + rows.length * CH) + GAP * (halves.length - 1) + PAD + 8;
+  const cv = document.createElement('canvas'); cv.width = W * SC; cv.height = H * SC;
+  const g = cv.getContext('2d'); g.scale(SC, SC);
+  const F = (w, px) => w + ' ' + px + 'px -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif';
+  const COL = { A: ['#ffe19a', '#3d2c00'], C: ['#bfe7e3', '#0a3b36'], D: ['#00463c', '#ffffff'], B: ['#dbe3ff', '#1d2d6b'], T: ['#e6dcf7', '#3b2464'] };
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#00463c'; g.font = F('800', 20); g.textBaseline = 'alphabetic'; g.fillText('보테가 ' + y + '년 ' + m + '월 근무표', PAD, 32);
+  g.fillStyle = '#5b6661'; g.font = F('500', 12);
+  g.fillText(['A', 'C', 'D'].map((k) => k + ' ' + (sh[k]?.s || '') + '–' + (sh[k]?.e || '')).join('  ·  ') + '   (휴=휴무 대=대체 연=연차 월=월차 · 날짜 밑 노란 줄=3명 운영)', PAD, 54);
+  let oy = TOP;
+  halves.forEach((hd) => {
+    if (!hd.length) return;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    hd.forEach((x, c) => {
+      const cx = PAD + NW + c * CW + CW / 2;
+      g.fillStyle = x.hol || x.dow === 0 ? '#d1342f' : x.dow === 6 ? '#2a5bd7' : '#222';
+      g.font = F('800', 14); g.fillText(String(x.n), cx, oy + 13);
+      g.font = F('500', 11); g.fillText(x.wd, cx, oy + 29);
+      if (x.low) { g.fillStyle = '#f2b705'; g.fillRect(cx - 14, oy + HH - 3, 28, 3); }
+    });
+    rows.forEach((r, ri) => {
+      const ry = oy + HH + ri * CH;
+      if (ri === staff.length) { g.strokeStyle = '#9aa5a0'; g.lineWidth = 1; g.beginPath(); g.moveTo(PAD, ry); g.lineTo(W - PAD, ry); g.stroke(); }
+      g.textAlign = 'left'; g.fillStyle = r.pt ? '#5a4a7a' : '#111'; g.font = F('700', 13); g.fillText(r.name, PAD, ry + CH / 2 - (r.sub ? 5 : 0));
+      if (r.sub) { g.fillStyle = '#7a8580'; g.font = F('500', 10); g.fillText(r.sub, PAD, ry + CH / 2 + 9); }
+      g.textAlign = 'center';
+      hd.forEach((x, c) => {
+        const cell = r.cells[x.i], bx = PAD + NW + c * CW + 3, by = ry + 3, bw = CW - 6, bh = CH - 6;
+        const col = COL[cell.k];
+        if (col) { g.fillStyle = col[0]; g.beginPath(); g.roundRect ? g.roundRect(bx, by, bw, bh, 6) : g.rect(bx, by, bw, bh); g.fill(); g.fillStyle = col[1]; g.font = F('800', cell.t.length > 1 ? 11 : 14); }
+        else if (cell.k) { g.strokeStyle = '#cfd6d3'; g.lineWidth = 1; g.beginPath(); g.roundRect ? g.roundRect(bx + .5, by + .5, bw - 1, bh - 1, 6) : g.rect(bx, by, bw, bh); g.stroke(); g.fillStyle = cell.k === 'O' ? '#7a8580' : '#2f3a36'; g.font = F(cell.k === 'O' ? '500' : '800', cell.t.length > 1 ? 11 : 13); }
+        else { g.fillStyle = '#c4cbc8'; g.font = F('500', 12); }
+        g.fillText(cell.t || '·', bx + bw / 2, by + bh / 2 + 1);
+      });
+    });
+    g.strokeStyle = '#e3e8e6'; g.lineWidth = 1;
+    hd.forEach((x, c) => { if (x.dow === 1 && c) { const lx = PAD + NW + c * CW; g.beginPath(); g.moveTo(lx, oy + 4); g.lineTo(lx, oy + HH + rows.length * CH); g.stroke(); } });
+    oy += HH + rows.length * CH + GAP;
+  });
+  return cv;
+}
 $('#copy').onclick = async () => {
   if (!S.cfg || !S.mon || !S.can.copy) return;
-  const D = days(), { y, m } = parseYm(S.ym), sh = S.cfg.shifts || {};
-  const SH = {}; S.cfg.staff.forEach((p) => { SH[p.id] = shown(p.id); });
-  const lines = ['[보테가 ' + y + '년 ' + m + '월 근무표]', ['A', 'C', 'D'].map((k) => k + ' ' + (sh[k]?.s || '') + '–' + (sh[k]?.e || '')).join(' / '), ''];
-  D.forEach((x) => {
-    const by = (k) => S.cfg.staff.filter((p) => row(p.id).c[x.i] === k).map((p) => p.name + (row(p.id).h[x.i] ? '(연장소진 반차)' : ''));
-    const off = S.cfg.staff.filter((p) => isO(SH[p.id][x.i])).map((p) => p.name + (SH[p.id][x.i] !== 'O' ? '(' + CODES[SH[p.id][x.i]].l + ')' : ''));
-    const parts = ['A', 'B', 'C', 'D'].map((k) => (by(k).length ? k + ' ' + by(k).join(', ') : '')).filter(Boolean);
-    const pt = ptOn(x).map((p) => { const d = ptDay(p, x); return p.name + (d.sub ? '(' + d.lab + ')' : ''); });
-    if (pt.length) parts.push('알바 ' + pt.join(', '));
-    if (off.length) parts.push('휴무 ' + off.join(', '));
-    lines.push(m + '/' + x.n + '(' + x.wd + ')' + (x.hol ? ' ' + x.hol : '') + '  ' + parts.join(' · '));
-  });
-  const text = lines.join('\n');
-  try { await navigator.clipboard.writeText(text); toast('복사했어요. 카톡에 붙여 넣으세요.'); }
-  catch { S.tab = 'grid'; render(); const ta = document.createElement('textarea'); ta.id = 'cp'; ta.readOnly = true; ta.value = text; $('#v-grid').prepend(ta); ta.select(); toast('자동 복사가 막혀 있어요. 아래 글을 길게 눌러 복사해 주세요.'); }
+  const { m } = parseYm(S.ym);
+  let cv; try { cv = schedCanvas(); } catch (e) { toast('이미지를 만들지 못했습니다.'); return; }
+  const blobP = new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('blob'))), 'image/png'));
+  try {
+    if (!navigator.clipboard?.write || !window.ClipboardItem) throw new Error('no-clip');
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobP })]);
+    toast('근무표 이미지를 복사했습니다. 카톡 대화창에 붙여 넣으세요.');
+    return;
+  } catch (e) { /* 다음 방법 */ }
+  try {
+    const file = new File([await blobP], m + '월_근무표.png', { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: m + '월 근무표' }); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('복사가 안 되는 브라우저라 이미지로 저장했습니다. 카톡에서 사진으로 보내 주세요.');
+  } catch (e) { if (e?.name !== 'AbortError') toast('이미지를 복사하지 못했습니다.'); }
 };
 
 /* ---------- boot ---------- */
