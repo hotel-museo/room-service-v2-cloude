@@ -408,7 +408,7 @@ const DEFAULT = {
     { id: 's5', name: '지다빈', role: '사원', bal: { sub: 0, annual: 0, monthly: 0 } }
   ],
   leaders: ['s1', 's2'], need: { A: 1, C: 1, D: 2 }, needLow: { A: 1, C: 0, D: 2 },
-  baseOff: 6, maxOff: 7, maxConsec: 6,
+  baseOff: 6, minOff: 7, maxOff: 9, maxConsec: 6,
   shifts: { A: { s: '07:00', e: '15:00' }, B: { s: '11:00', e: '20:00' }, C: { s: '11:30', e: '20:30' }, D: { s: '12:00', e: '21:00' } },
   holidays: HOL2027
 };
@@ -541,6 +541,9 @@ function checks() {
       if (h[i] && !isW(v)) { cell[p.id + ':' + i] = '반차인데 근무가 아님'; hard.push(p.name + ' ' + m + '/' + (i + 1) + ' 연장소진(반차)인데 근무가 아니에요'); }
     });
   }
+  { const { minT, maxOff } = offRule(), ss = stats();
+    for (const p of cfg.staff) { if (row(p.id).c.some((v) => !v)) continue; const o = ss[p.id].off;
+      if (o < minT) soft.push(p.name + ' 휴무 ' + o + '일 (최소 ' + minT + '일)'); else if (o > maxOff) soft.push(p.name + ' 휴무 ' + o + '일 (최대 ' + maxOff + '일)'); } }
   return { day, cell, hard, soft, any };
 }
 
@@ -710,9 +713,39 @@ const shown = (id) => orderOffs(row(id).c.slice());
 
 /* ---------- generator ---------- */
 function combos(a, k) { if (k <= 0) return [[]]; if (a.length < k) return []; const [h, ...t] = a; return combos(t, k - 1).map((c) => [h, ...c]).concat(combos(t, k)); }
+const offRule = () => { const c = S.cfg, base = +c.baseOff || 6, minT = Math.max(base, +c.minOff || base); return { base, minT, maxOff: Math.max(minT, +c.maxOff || minT) }; };
+const needSum = (n) => (+n?.A || 0) + (+n?.C || 0) + (+n?.D || 0);
+/* 모든 정직원이 최소 휴무를 채울 수 있게 "3명 운영일"을 자동으로 정해요 (월~목, 고르게). 관리자가 직접 누른 날은 그대로 둬요. */
+function autoLow() {
+  const cfg = S.cfg, ids = cfg.staff.map((p) => p.id), P = ids.length, N = daysIn(S.ym);
+  const low = Array.from({ length: N }, (_, k) => !!S.mon.low?.[k]);
+  const was = Array.isArray(S.mon.lowAuto) && S.mon.lowAuto.length === N ? S.mon.lowAuto : [];
+  was.forEach((a, i) => { if (a) low[i] = false; });
+  const auto = Array(N).fill(false);
+  const gain = needSum(cfg.need) - needSum(cfg.needLow || DEFAULT.needLow);
+  if (gain > 0 && P) {
+    const { base, minT, maxOff } = offRule();
+    const fxB = Array(N).fill(0); let want = 0;
+    ids.forEach((id) => {
+      const { c, f } = row(id); let o = 0, ex = 0;
+      c.forEach((v, i) => { if (!(f[i] && v)) return; if (isO(v)) o++; if (isExtra(v)) ex++; if (v === 'B') fxB[i]++; });
+      want += Math.max(o, Math.min(Math.max(minT, base + ex), maxOff));
+    });
+    const D = daysOf(S.ym, low);
+    const slots = D.reduce((a, x) => a + Math.max(0, P - needSum(x.low ? cfg.needLow || DEFAULT.needLow : cfg.need) - fxB[x.i]), 0);
+    let k = Math.ceil(Math.max(0, want - slots) / gain);
+    const pickFrom = (list) => { const n = Math.min(k, list.length); for (let j = 0; j < n; j++) { const x = list[Math.floor(((j + 0.5) * list.length) / n)]; if (!low[x.i]) { low[x.i] = true; auto[x.i] = true; k--; } } };
+    pickFrom(D.filter((x) => !x.low && !x.hol && x.dow >= 1 && x.dow <= 4));
+    if (k > 0) pickFrom(daysOf(S.ym, low).filter((x) => !x.low && !x.hol && x.dow === 5));
+  }
+  S.mon.low = low; S.mon.lowAuto = auto;
+  return auto.filter(Boolean).length;
+}
 function generate() {
+  autoLow();
   const cfg = S.cfg, ids = cfg.staff.map((p) => p.id), P = ids.length, D = days(), N = D.length;
-  const maxC = +cfg.maxConsec || 6, base = +cfg.baseOff || 6, maxOff = Math.max(base, +cfg.maxOff || base);
+  const { base, minT, maxOff } = offRule();
+  const maxC = +cfg.maxConsec || 6;
   const L = (cfg.leaders || []).filter((id) => ids.includes(id));
   const fx = {}, hw = {}; ids.forEach((id) => { const { c, f, h } = row(id); fx[id] = c.map((v, i) => (f[i] && v ? v : null)); hw[id] = h.slice(); });
   const tail = {}; ids.forEach((id) => { const pc = S.prev?.cells?.[id] || []; let r = 0; for (let i = pc.length - 1; i >= 0 && isW(pc[i]); i--) r++; tail[id] = { run: r, last: pc[pc.length - 1] || '' }; });
@@ -721,13 +754,14 @@ function generate() {
   const total = offNeed.reduce((a, b) => a + b, 0);
   const st = {}; ids.forEach((id) => { st[id] = startBal(id); });
   const fxOff = {}, fxExtra = {}; ids.forEach((id) => { fxOff[id] = fx[id].filter((v) => isO(v)).length; fxExtra[id] = fx[id].filter((v) => isExtra(v)).length; });
-  const T = {}; ids.forEach((id) => { T[id] = Math.max(base + fxExtra[id], fxOff[id]); });
+  // 한 달 휴무 합계(연차·월차 등 포함)는 최소 minT ~ 최대 maxOff. 직접 정한 휴무가 더 많으면 그대로 둬요.
+  const T = {}; ids.forEach((id) => { T[id] = Math.max(fxOff[id], Math.min(Math.max(minT, base + fxExtra[id]), maxOff)); });
   let E = total - ids.reduce((a, id) => a + T[id], 0);
   const whn = D.filter((x) => x.wh).length;
   const pool = (id) => st[id].sub + st[id].monthly + st[id].annual + whn * 0.8 - (T[id] - base - fxExtra[id]);
   let guard = 999;
-  while (E > 0 && guard--) { const c = ids.filter((id) => T[id] < Math.max(maxOff + fxExtra[id], fxOff[id])).sort((a, b) => pool(b) - pool(a) || Math.random() - 0.5)[0]; if (!c) break; T[c]++; E--; }
-  while (E < 0 && guard--) { const c = ids.filter((id) => T[id] > fxOff[id]).sort((a, b) => (T[b] - fxExtra[b]) - (T[a] - fxExtra[a]) || Math.random() - 0.5)[0]; if (!c) break; T[c]--; E++; }
+  while (E > 0 && guard--) { const c = ids.filter((id) => T[id] < Math.max(maxOff, fxOff[id])).sort((a, b) => pool(b) - pool(a) || Math.random() - 0.5)[0]; if (!c) break; T[c]++; E--; }
+  while (E < 0 && guard--) { const c = ids.filter((id) => T[id] > fxOff[id] && T[id] > minT).sort((a, b) => (T[b] - fxExtra[b]) - (T[a] - fxExtra[a]) || Math.random() - 0.5)[0] || ids.filter((id) => T[id] > fxOff[id]).sort((a, b) => (T[b] - fxExtra[b]) - (T[a] - fxExtra[a]) || Math.random() - 0.5)[0]; if (!c) break; T[c]--; E++; }
   const extraWork = Math.max(0, E);
   const wkSlots = D.filter((x) => x.we).reduce((a, x) => a + offNeed[x.i], 0), wkT = wkSlots / P;
 
@@ -1077,7 +1111,7 @@ function rGrid() {
     }).join('') + '</tr>';
   }).join('');
   h += '</tbody><tfoot><tr class="ed"><td class="nm">확인</td>' + D.map((x) => (ck.day[x.i] ? '<td class="bad" title="' + esc(ck.day[x.i]) + '">!</td>' : '<td class="ok">' + (ck.any ? '✓' : '') + '</td>')).join('') + '</tr>';
-  h += '<tr class="ed"><td class="nm">3명 운영<small>정직원 3명</small></td>' + D.map((x) => '<td><button class="lowbtn" data-low="' + x.i + '" aria-pressed="' + x.low + '" aria-label="' + x.n + '일 3명 운영">' + (x.low ? '3' : '+') + '</button></td>').join('') + '</tr></tfoot></table></div></div>';
+  h += '<tr class="ed"><td class="nm">3명 운영<small>정직원 3명</small></td>' + D.map((x) => '<td><button class="lowbtn" data-low="' + x.i + '" aria-pressed="' + x.low + '" aria-label="' + x.n + '일 3명 운영' + (x.low && S.mon?.lowAuto?.[x.i] ? ' (자동)' : '') + '" title="' + (x.low && S.mon?.lowAuto?.[x.i] ? '자동으로 정한 3명 운영일' : '') + '">' + (x.low ? (S.mon?.lowAuto?.[x.i] ? '자3' : '3') : '+') + '</button></td>').join('') + '</tr></tfoot></table></div></div>';
   const hols = D.filter((x) => x.hol).map((x) => m + '/' + x.n + '(' + x.wd + ') ' + esc(x.hol) + (x.wh ? ' · 근무자 대체휴무' : ''));
   if (hols.length) h += '<p class="note">공휴일: ' + hols.join(' · ') + '</p>';
   if (!S.can.edit) {}
@@ -1322,7 +1356,7 @@ function rRules() {
   const hol = Object.entries(c.holidays || {}).filter(([d]) => d.startsWith(y + '-')).sort();
   el.innerHTML = '<h2>하루 필요 인원 (정직원)</h2><p class="note">알바(조식 1명, 디너 1명)는 빼고 정직원만 적어요.</p><div class="row2">' + ['A', 'C', 'D'].map((k) => nIn('need', k, c.need[k])).join('') + '</div>' +
     '<h2>3명 운영일 인원</h2><p class="note">근무표 아래 "3명 운영" 줄에서 날짜를 누르면 그날은 이 인원으로 짜요.</p><div class="row2">' + ['A', 'C', 'D'].map((k) => nIn('needLow', k, (c.needLow || DEFAULT.needLow)[k])).join('') + '</div>' +
-    '<h2>휴무와 연속 근무</h2><div class="row2"><label class="f">월 기본 휴무<input class="in" type="number" min="0" id="baseOff" data-num="baseOff" value="' + c.baseOff + '"></label><label class="f">월 최대 휴무<input class="in" type="number" min="0" id="maxOff" data-num="maxOff" value="' + (c.maxOff || c.baseOff) + '"></label><label class="f">최대 연속 근무일<input class="in" type="number" min="1" id="maxConsec" data-num="maxConsec" value="' + c.maxConsec + '"></label></div>' +
+    '<h2>휴무와 연속 근무</h2><p class="note">최소·최대 휴무는 연차·월차·대체휴무 등을 모두 합친 한 달 휴무 수예요. 기본 휴무를 넘는 날은 남은 대체휴무→월차→연차 순으로 채워요. 최소 휴무를 채우려면 "3명 운영일"이 필요한데, 자동 생성할 때 월~목 중에서 고르게 정해요(근무표에 "자3").</p><div class="row2"><label class="f">월 기본 휴무 (일반 휴무)<input class="in" type="number" min="0" id="baseOff" data-num="baseOff" value="' + c.baseOff + '"></label><label class="f">월 최소 휴무 (연·월차 포함)<input class="in" type="number" min="0" id="minOff" data-num="minOff" value="' + (c.minOff || c.baseOff) + '"></label><label class="f">월 최대 휴무 (연·월차 포함)<input class="in" type="number" min="0" id="maxOff" data-num="maxOff" value="' + (c.maxOff || c.baseOff) + '"></label><label class="f">최대 연속 근무일<input class="in" type="number" min="1" id="maxConsec" data-num="maxConsec" value="' + c.maxConsec + '"></label></div>' +
     '<p class="note">자동 생성은 되도록 휴무 전날은 A조, 휴무 다음 날은 D조, 마감 다음 날은 조식을 피하고, 한 달에 1~2번은 이틀 연속 휴무를 넣어요. 최대 연속 근무는 한 사람에게 몰리지 않게 고르게 나눠요.</p>' +
     '<h2>책임자 (같이 못 쉬는 2명)</h2><p class="note">한 명이 쉬면 다른 한 명은 C조나 D조로 디너에 있어요.</p><div class="row2"><label class="f">책임자 1<select class="in" id="l0" data-lead="0">' + opt(c.leaders?.[0]) + '</select></label><label class="f">책임자 2<select class="in" id="l1" data-lead="1">' + opt(c.leaders?.[1]) + '</select></label></div>' +
     '<h2>근무 시간</h2><div class="row2">' + ['A', 'B', 'C', 'D'].map((k) => '<label class="f">' + k + '조 시작<input class="in" type="time" id="ss-' + k + '" data-sh="' + k + '" data-se="s" value="' + esc(c.shifts?.[k]?.s) + '"></label><label class="f">' + k + '조 끝<input class="in" type="time" id="se-' + k + '" data-sh="' + k + '" data-se="e" value="' + esc(c.shifts?.[k]?.e) + '"></label>').join('') + '</div>' +
@@ -1549,7 +1583,7 @@ $('#v-grid').addEventListener('click', (e) => {
   if (ptc) { if (S.can.edit && S.mon) { const id = ptc.dataset.pt, i = +ptc.dataset.d; snapUndo(); ptSetDay(id, i, !ptRow(id)[i]); saveMon(); render(); document.querySelector('[data-pt="' + id + '"][data-d="' + i + '"]')?.focus(); } return; }
   const c = e.target.closest('.cell'); if (c) { if (S.can.edit) openPk(c); return; }
   const l = e.target.closest('[data-low]');
-  if (l && S.can.edit) { const N = daysIn(S.ym), i = +l.dataset.low; snapUndo(); const low = Array.from({ length: N }, (_, k) => !!S.mon.low?.[k]); low[i] = !low[i]; S.mon.low = low; saveMon(); render(); document.querySelector('[data-low="' + i + '"]')?.focus(); }
+  if (l && S.can.edit) { const N = daysIn(S.ym), i = +l.dataset.low; snapUndo(); const low = Array.from({ length: N }, (_, k) => !!S.mon.low?.[k]); low[i] = !low[i]; S.mon.low = low; if (Array.isArray(S.mon.lowAuto)) { S.mon.lowAuto = S.mon.lowAuto.slice(); S.mon.lowAuto[i] = false; } saveMon(); render(); document.querySelector('[data-low="' + i + '"]')?.focus(); }
 });
 $('#v-grid').addEventListener('change', (e) => {
   const t = e.target; if (!t.dataset.bp) return;
