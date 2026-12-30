@@ -990,7 +990,8 @@ function watchMonth() {
   unMon?.(); unMon = null; S.mon = null; S.prev = null; S.undo = [];
   const ym = S.ym, pv = shiftYm(ym, -1);
   if (S.local) { S.mon = ls.get('m' + ym) || {}; S.prev = ls.get('m' + pv); render(); return; }
-  db.doc('months/' + pv).get().then((sn) => { if (ym !== S.ym) return; S.prev = sn.exists ? clone(sn.data()) : null; render(); }).catch(() => {});
+  // 시행 첫 달(startYm) 이전 달 근무는 없는 것으로 봐요 (연속 근무·잔여 계산에서 빼요)
+  if (!(S.cfg?.startYm && pv < S.cfg.startYm)) db.doc('months/' + pv).get().then((sn) => { if (ym !== S.ym) return; S.prev = sn.exists ? clone(sn.data()) : null; render(); }).catch(() => {});
   unMon = db.doc('months/' + ym).onSnapshot((sn) => {
     if (ym !== S.ym || monSaving) return;
     if (!sn.exists && sn.metadata?.fromCache) return;
