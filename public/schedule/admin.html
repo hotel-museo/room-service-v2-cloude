@@ -572,8 +572,14 @@ function checks() {
   D.forEach((x) => {
     const cnt = { A: 0, C: 0, D: 0 }; let empty = 0;
     ids.forEach((id) => { const v = row(id).c[x.i]; if (v in cnt) cnt[v]++; if (!v) empty++; });
-    const need = needOf(x), miss = [];
-    ['A', 'C', 'D'].forEach((r) => { const k = +need[r] || 0; if (cnt[r] < k) miss.push(r + '조 ' + (k - cnt[r]) + '명 부족'); });
+    const miss = [], nW = cnt.A + cnt.C + cnt.D;
+    // 직원 조 검사는 오픈(A)·마감(D) 1명 이상만 보고, 나머지는 시간대 인원(알바 포함)으로 판단한다
+    if (!empty) {
+      if (cnt.A < 1) miss.push('A조(오픈) 없음');
+      if (cnt.D < 1) miss.push('D조(마감) 없음');
+      if (no3(x) && nW < 4) miss.push((x.we ? '주말' : '금요일') + '은 직원 4명 필요');
+      else if (nW < 3) miss.push('직원 ' + nW + '명');
+    }
     if (L.length === 2) {
       const [a, b] = L.map((id) => row(id).c[x.i]);
       if (isO(a) && isO(b)) miss.push('책임자 동시 휴무');
