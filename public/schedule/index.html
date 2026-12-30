@@ -1045,6 +1045,7 @@ const PDEF = { grid: true, sum: false, bal: false, copy: true, edit: false, xls:
 const PL = { grid: '전체 근무표 보기', sum: '직원별 합계 보기', bal: '휴가 잔여 보기', copy: '카톡용 복사 (전체 근무표 필요)', edit: '근무표 수정·자동 생성', xls: '엑셀 내려받기', appr: '휴무·연장 승인' };
 const NEED_ED = { edit: true, appr: true };
 /* 휴무 신청 기간: 관리자가 열어줄 때만 직원이 신청 */
+const reqMaxOf = (ym) => Math.max(0, +S.cfg?.reqMax?.[ym] || 0); // 1인당 휴무 신청 개수 (0 = 제한 없음)
 function reqOpen() {
   const o = S.cfg?.reqOpen;
   if (!o || !o.ym || o.ym < todayStr.slice(0, 7)) return null;
@@ -1222,10 +1223,10 @@ function rReq() {
   let h = '';
   const ro = reqOpen();
   if (S.can.appr) {
-    if (ro) h += '<div class="openctl on"><div><b>' + parseYm(ro.ym).m + '월 휴무 신청 받는 중</b><span class="note">' + (ro.until ? mdOf(ro.until) + '까지 · ' + (dLeft(ro.until) === 0 ? '오늘 마감' : dLeft(ro.until) + '일 남음') : '마감일 없음') + ' · 직원 휴대폰에 신청 화면이 열려 있어요.</span></div><button class="btn sub" id="ro-close">지금 마감하기</button></div>';
+    if (ro) h += '<div class="openctl on"><div><b>' + parseYm(ro.ym).m + '월 휴무 신청 받는 중</b><span class="note">' + (ro.until ? mdOf(ro.until) + '까지 · ' + (dLeft(ro.until) === 0 ? '오늘 마감' : dLeft(ro.until) + '일 남음') : '마감일 없음') + ' · 직원 휴대폰에 신청 화면이 열려 있어요.</span></div><button class="btn sub" id="ro-close">지금 마감하기</button><label class="f" style="margin-top:8px">1인당 신청 개수 <span class="note">(비우면 제한 없음)</span><input class="in" type="number" min="0" max="31" inputmode="numeric" id="ro-max2" placeholder="제한 없음" value="' + (reqMaxOf(ro.ym) || '') + '"></label></div>';
     else {
       const ms = [NEXT, shiftYm(NEXT, 1)], dflt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7), dv = dflt.getFullYear() + '-' + String(dflt.getMonth() + 1).padStart(2, '0') + '-' + String(dflt.getDate()).padStart(2, '0');
-      h += '<div class="openctl"><div><b>휴무 신청 받기</b><span class="note">지금은 닫혀 있어서 직원 휴대폰에 휴무 신청 탭이 안 보여요. 열면 바로 보여요.</span></div><div class="row2"><label class="f">신청받을 달<select class="in" id="ro-ym">' + ms.map((x) => '<option value="' + x + '">' + parseYm(x).y + '년 ' + parseYm(x).m + '월</option>').join('') + '</select></label><label class="f">마감일<input class="in" type="date" id="ro-until" value="' + dv + '" min="' + todayStr + '"></label></div><button class="btn go" id="ro-open">신청 받기 시작</button></div>';
+      h += '<div class="openctl"><div><b>휴무 신청 받기</b><span class="note">지금은 닫혀 있어서 직원 휴대폰에 휴무 신청 탭이 안 보여요. 열면 바로 보여요.</span></div><div class="row2"><label class="f">신청받을 달<select class="in" id="ro-ym">' + ms.map((x) => '<option value="' + x + '">' + parseYm(x).y + '년 ' + parseYm(x).m + '월</option>').join('') + '</select></label><label class="f">마감일<input class="in" type="date" id="ro-until" value="' + dv + '" min="' + todayStr + '"></label><label class="f">1인당 신청 개수<input class="in" type="number" min="0" max="31" inputmode="numeric" id="ro-max" placeholder="제한 없음" value="' + (reqMaxOf(ms[0]) || '') + '"></label></div><button class="btn go" id="ro-open">신청 받기 시작</button></div>';
     }
   }
   if (gate) h += gate;
@@ -1233,6 +1234,7 @@ function rReq() {
   else {
     const doc = myDoc() || { uid: S.uid, staffId: '', items: [], ot: [] }, N = reqYm(), D = daysOf(N), nm = parseYm(N).m;
     const mine = (doc.items || []).filter((it) => it.ym === N);
+    { const mx = reqMaxOf(N); if (mx) { const used = mine.filter((it) => stOf(doc.uid, N, it.day, it.k) !== 'no').length; h += '<p class="openban"><b>' + nm + '월은 1인당 ' + mx + '개까지</b> 신청할 수 있어요 · 지금 ' + used + '개' + (used >= mx ? ' (더 신청할 수 없어요)' : '') + '</p>'; } }
     h += '<h2 style="margin-top:6px">' + nm + '월 휴무 신청' + (!ro ? ' <span class="note">(신청 기간 아님 · 관리자만 입력 가능)</span>' : '') + '</h2><p class="note">종류를 고르고 쉬고 싶은 날을 누르세요. 다시 누르면 취소돼요. 휴무는 기본 휴무 6일에 포함되고, 같은 날 겹치면 관리자가 정해요. 연차·월차·휴가·병가·특별휴가·연장소진은 따로 쳐요. 내 신청은 나와 관리자만 볼 수 있어요.</p><div class="chips" role="group" aria-label="신청 종류">' + Object.entries(RK).map(([k, l]) => '<button class="chip" data-kind="' + k + '" aria-pressed="' + (S.kind === k) + '">' + l + '</button>').join('') + '</div>';
     h += '<div class="cal">' + WD.map((w, i) => '<div class="wh' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') + '">' + w + '</div>').join('') + '<div></div>'.repeat(D[0].dow) + D.map((x) => {
       const it = mine.find((r) => r.day === x.n), stv = it ? stOf(doc.uid, N, x.n, it.k) : '';
@@ -1567,12 +1569,19 @@ document.addEventListener('click', (e) => {
   if ((ok || no) && S.can.appr && S.mon) { const r = findReq((ok || no).dataset[ok ? 'ok' : 'no']); if (!r) return; ok ? approve(r) : reject(r); saveMon(); flushSt(); render(); }
 });
 $('#v-me').addEventListener('click', (e) => { if (e.target.closest('[data-past]')) { S.showPast = true; rMe(); } });
+$('#v-req').addEventListener('change', (e) => {
+  if (!S.can.appr) return;
+  if (e.target.id === 'ro-max2' && reqOpen()) { const ym = reqOpen().ym, mx = Math.max(0, Math.min(31, Math.round(+e.target.value || 0))); S.cfg.reqMax = { ...(S.cfg.reqMax || {}) }; if (mx) S.cfg.reqMax[ym] = mx; else delete S.cfg.reqMax[ym]; saveCfg(); toast(parseYm(ym).m + '월 신청 개수: ' + (mx ? mx + '개' : '제한 없음')); }
+  if (e.target.id === 'ro-ym') { const m = $('#ro-max'); if (m) m.value = reqMaxOf(e.target.value) || ''; }
+});
 $('#v-req').addEventListener('click', (e) => {
   const k = e.target.closest('[data-kind]');
   if (k) { S.kind = k.dataset.kind; rReq(); document.querySelector('[data-kind="' + S.kind + '"]')?.focus(); return; }
   if (e.target.closest('#ro-open')) {
     const ym = $('#ro-ym').value, until = $('#ro-until').value || '';
     if (until && until < todayStr) { toast('마감일은 오늘 이후로 골라 주세요.'); return; }
+    const mx = Math.max(0, Math.min(31, Math.round(+($('#ro-max')?.value || 0))));
+    S.cfg.reqMax = { ...(S.cfg.reqMax || {}) }; if (mx) S.cfg.reqMax[ym] = mx; else delete S.cfg.reqMax[ym];
     S.cfg.reqOpen = { ym, until, at: Date.now() }; saveCfg(); render();
     toast(parseYm(ym).m + '월 휴무 신청을 열었어요. 직원 휴대폰에 바로 보여요.'); return;
   }
@@ -1589,7 +1598,11 @@ $('#v-req').addEventListener('click', (e) => {
       const stv = stOf(me.uid, RY, day, items[i].k);
       if (stv === 'ok' || stv === 'no') { toast('이미 처리된 신청이라 취소할 수 없어요. 관리자에게 말씀해 주세요.'); return; }
       items.splice(i, 1);
-    } else items.push({ ym: RY, day, k: S.kind, at: Date.now() });
+    } else {
+      const mx = reqMaxOf(RY), used = items.filter((it) => it.ym === RY && stOf(me.uid, RY, it.day, it.k) !== 'no').length;
+      if (mx && used >= mx && !S.can.appr) { toast(parseYm(RY).m + '월 휴무 신청은 ' + mx + '개까지 할 수 있어요.'); return; }
+      items.push({ ym: RY, day, k: S.kind, at: Date.now() });
+    }
     writeMine({ items }); rReq();
     document.querySelector('[data-rday="' + day + '"]')?.focus();
   }
