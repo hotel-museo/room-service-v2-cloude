@@ -913,7 +913,7 @@ function genCore() {
             const offBefore = pv === 'O' || isO(pv), offAfter = nxt === 'O';
             if (R === 'A' && pv === 'D') c += 160;
             if (R !== 'D' && offBefore) c += 700; // 휴무 다음날은 D조만
-            if (R === 'A') c += cnt[id].A * 3 - (pv === 'A' ? 8 : 0) + (offAfter ? 4 : 0);
+            if (R === 'A') c += cnt[id].A * 3 - (pv === 'A' ? 4 : 0) - (offAfter ? 14 : 0); // 휴무 전날은 A조(15시 퇴근)가 좋아요
             if (R === 'C') c += cnt[id].C * 3;
             if (R === 'D') c += cnt[id].D * 1.4 - (offBefore ? 7 : 0);
           }
