@@ -1222,6 +1222,9 @@ function balCard(p, st, m) {
 }
 /* 배포: 관리자가 '배포하기'를 눌러야 직원 앱에 보여요 (직원은 months/의 pub만 받아요) */
 const pubSnap = () => { const m = S.mon || {}; return clone({ cells: m.cells || {}, half: m.half || {}, fixed: m.fixed || {}, low: m.low || [], lowAuto: m.lowAuto || [], pt: m.pt || {}, ptm: m.ptm || {}, pts: m.pts || {}, end: m.end || {} }); };
+/* 배포한 달은 휴무 신청 승인·반려 버튼을 숨긴다 (잘못 누름 방지). '다시 열기'는 이 화면에서만 잠깐 풀림 */
+function apLock() { return !!(S.mon && S.mon.pub) && !(S.apOpen && S.apOpen[S.ym]); }
+function apLockNote() { return '<div class="conf"><div class="cr"><b>' + parseYm(S.ym).m + '월은 배포된 근무표라 휴무 신청 승인·반려 버튼을 숨겼습니다.</b><button class="mini" data-apopen="1">승인·반려 다시 열기</button></div></div>'; }
 function pubState() {
   if (!S.mon) return 'none';
   if (!S.mon.pub) return 'never';
@@ -1272,13 +1275,14 @@ function rGrid() {
   const lowN = D.filter((x) => x.low).length, slots = D.reduce((a, x) => { const n = needOf(x); return a + Math.max(0, staff.length - (+n.A || 0) - (+n.C || 0) - (+n.D || 0)); }, 0);
   const reqs = S.can.appr ? reqsOf(S.ym) : [], pend = new Set(reqs.filter((r) => r.st === 'wait' && r.k !== 'H').map((r) => r.sid + ':' + r.d));
   let h = pubBanner();
+  if (S.can.appr && apLock()) { const n = reqs.filter((r) => r.st === 'wait').length; if (n) h += apLockNote().replace('버튼을 숨겼습니다.', '버튼을 숨겼습니다. (대기 ' + n + '건)'); }
   if (S.can.appr) {
     const wantLink = S.docs.filter((d) => d.staffId && S.cfg.staff.some((p) => p.id === d.staffId) && linkOf(d.uid) !== d.staffId).length;
     if (wantLink && S.owner) h += '<div class="conf"><div class="cr"><b>계정 연결 요청 ' + wantLink + '건</b><button class="mini" data-goto="staff">직원·휴가 탭에서 확인</button></div></div>';
     const { ok, conf } = reqSplit();
     const appr = reqs.filter((r) => r.st === 'wait' && !AUTO.includes(r.k));
-    if (conf.length) h += '<div class="conf"><h3>겹친 휴무 신청 ' + conf.length + '일 · 쉴 사람을 골라주세요</h3>' + conf.map((c) => { const x = D[c.d]; return '<div class="cr"><b>' + m + '/' + x.n + '(' + x.wd + ') · 자리 ' + c.free + '명</b>' + c.rs.map((r) => '<button class="mini" data-pick="' + esc(r.key) + '">' + esc(staffName(r.sid)) + ' ' + RK[r.k] + ' 승인</button>').join('') + '<button class="mini" data-rejday="' + c.d + '">모두 반려</button></div>'; }).join('') + '</div>';
-    if (appr.length) h += '<div class="conf"><h3>승인이 필요한 신청 ' + appr.length + '건</h3>' + appr.map((r) => { const x = D[r.d]; return '<div class="cr"><b>' + m + '/' + x.n + '(' + x.wd + ') ' + esc(staffName(r.sid)) + '</b><span>' + RK[r.k] + (r.k !== 'H' ? ' · 남은 자리 ' + freeSlots(r.d, [r.sid]) + '명' : '') + '</span><button class="mini" data-ok="' + esc(r.key) + '">승인</button><button class="mini" data-no="' + esc(r.key) + '">반려</button></div>'; }).join('') + '</div>';
+    if (conf.length && !apLock()) h += '<div class="conf"><h3>겹친 휴무 신청 ' + conf.length + '일 · 쉴 사람을 골라주세요</h3>' + conf.map((c) => { const x = D[c.d]; return '<div class="cr"><b>' + m + '/' + x.n + '(' + x.wd + ') · 자리 ' + c.free + '명</b>' + c.rs.map((r) => '<button class="mini" data-pick="' + esc(r.key) + '">' + esc(staffName(r.sid)) + ' ' + RK[r.k] + ' 승인</button>').join('') + '<button class="mini" data-rejday="' + c.d + '">모두 반려</button></div>'; }).join('') + '</div>';
+    if (appr.length && !apLock()) h += '<div class="conf"><h3>승인이 필요한 신청 ' + appr.length + '건</h3>' + appr.map((r) => { const x = D[r.d]; return '<div class="cr"><b>' + m + '/' + x.n + '(' + x.wd + ') ' + esc(staffName(r.sid)) + '</b><span>' + RK[r.k] + (r.k !== 'H' ? ' · 남은 자리 ' + freeSlots(r.d, [r.sid]) + '명' : '') + '</span><button class="mini" data-ok="' + esc(r.key) + '">승인</button><button class="mini" data-no="' + esc(r.key) + '">반려</button></div>'; }).join('') + '</div>';
     if (ok.length) h += '<p class="note">겹치지 않는 휴무 신청 ' + ok.length + '건은 자동 생성할 때 바로 반영돼요. 빨간 점선 칸이 신청한 날이에요.</p>';
   }
   const lw = isAppr() ? lateWait().length : 0;
@@ -1354,8 +1358,9 @@ function rReq() {
   if (S.can.appr && S.mon) {
     const reqs = reqsOf(S.ym), D = days(), m = parseYm(S.ym).m;
     h += '<h2>' + m + '월 전체 신청 <span class="note">(승인 권한이 있는 사람만 보여요)</span></h2>';
+    if (reqs.length && apLock()) h += apLockNote();
     if (!reqs.length) h += '<p class="note">아직 신청이 없어요. 위쪽 ‹ › 로 달을 바꿔 볼 수 있어요.</p>';
-    else h += '<div class="scroll"><table class="tbl"><thead><tr><th>날짜</th><th class="l">이름</th><th class="l">종류</th><th class="l">상태</th><th class="l">처리</th></tr></thead><tbody>' + reqs.map((r) => { const x = D[r.d]; return '<tr><td>' + m + '/' + x.n + '(' + x.wd + ')</td><td class="l">' + esc(staffName(r.sid)) + '</td><td class="l">' + RK[r.k] + '</td><td class="l"><span class="st ' + r.st + '">' + STL[r.st] + '</span></td><td class="l"><button class="mini" data-ok="' + esc(r.key) + '">승인</button> <button class="mini" data-no="' + esc(r.key) + '">반려</button></td></tr>'; }).join('') + '</tbody></table></div>';
+    else h += '<div class="scroll"><table class="tbl"><thead><tr><th>날짜</th><th class="l">이름</th><th class="l">종류</th><th class="l">상태</th><th class="l">처리</th></tr></thead><tbody>' + reqs.map((r) => { const x = D[r.d]; return '<tr><td>' + m + '/' + x.n + '(' + x.wd + ')</td><td class="l">' + esc(staffName(r.sid)) + '</td><td class="l">' + RK[r.k] + '</td><td class="l"><span class="st ' + r.st + '">' + STL[r.st] + '</span></td><td class="l">' + (apLock() ? '<span class="note">잠김</span>' : '<button class="mini" data-ok="' + esc(r.key) + '">승인</button> <button class="mini" data-no="' + esc(r.key) + '">반려</button>') + '</td></tr>'; }).join('') + '</tbody></table></div>';
   }
   el.innerHTML = h;
 }
@@ -1676,7 +1681,8 @@ document.addEventListener('click', (e) => {
   if (e.target.id === 'x-sched') { exportSched(); return; }
   if (e.target.id === 'x-ot' || e.target.id === 'x-ot2') { exportOt(); return; }
   const ok = e.target.closest('[data-ok]'), no = e.target.closest('[data-no]');
-  if ((ok || no) && S.can.appr && S.mon) { const r = findReq((ok || no).dataset[ok ? 'ok' : 'no']); if (!r) return; ok ? approve(r) : reject(r); saveMon(); flushSt(); render(); }
+  if (e.target.closest('[data-apopen]')) { if (!S.can.appr) return; if (!confirm(parseYm(S.ym).m + '월은 이미 배포했습니다. 승인·반려 버튼을 다시 열까요?\n(바꾼 뒤에는 배포하기를 다시 눌러야 직원에게 보입니다)')) return; S.apOpen = { ...(S.apOpen || {}), [S.ym]: true }; render(); return; }
+  if ((ok || no) && S.can.appr && S.mon && !apLock()) { const r = findReq((ok || no).dataset[ok ? 'ok' : 'no']); if (!r) return; ok ? approve(r) : reject(r); saveMon(); flushSt(); render(); }
 });
 $('#v-me').addEventListener('click', (e) => { if (e.target.closest('[data-past]')) { S.showPast = true; rMe(); } });
 $('#v-req').addEventListener('change', (e) => {
@@ -1782,7 +1788,7 @@ $('#v-grid').addEventListener('click', (e) => {
   if (e.target.closest('[data-past]')) { S.showPast = true; rGrid(); return; }
   const pk1 = e.target.closest('[data-pick]');
   if (pk1) {
-    if (!S.can.appr) return;
+    if (!S.can.appr || apLock()) return;
     const r = findReq(pk1.dataset.pick); if (!r) return;
     approve(r);
     const c = reqSplit().conf.find((x) => x.d === r.d);
@@ -1790,7 +1796,7 @@ $('#v-grid').addEventListener('click', (e) => {
     saveMon(); flushSt(); render(); return;
   }
   const rj = e.target.closest('[data-rejday]');
-  if (rj) { if (!S.can.appr) return; const d = +rj.dataset.rejday; reqsOf(S.ym).filter((r) => r.d === d && r.st === 'wait' && AUTO.includes(r.k)).forEach(reject); saveMon(); flushSt(); render(); return; }
+  if (rj) { if (!S.can.appr || apLock()) return; const d = +rj.dataset.rejday; reqsOf(S.ym).filter((r) => r.d === d && r.st === 'wait' && AUTO.includes(r.k)).forEach(reject); saveMon(); flushSt(); render(); return; }
   const ptc = e.target.closest('[data-pt]');
   if (ptc) { if (S.can.edit && S.mon) openPtPick(ptc.dataset.pt, +ptc.dataset.d); return; }
   const c = e.target.closest('.cell'); if (c) { if (S.can.edit) openPk(c); return; }
