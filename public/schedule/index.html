@@ -565,6 +565,7 @@ function checks() {
     SLOTS.forEach(([k, nm]) => { const l = short[k]; if (l.length) hard.push(nm + ' 인원 부족 ' + l.length + '일 (알바 포함 ' + sn[k] + '명 기준): ' + (l.length > 8 ? l.slice(0, 8).join(', ') + ' 외' : l.join(', ')) + (l.length === D.length ? ' — 알바 등록·요일을 확인해 주세요' : '')); }); }
   { const { minT, maxOff } = offRule(), ss = stats();
     for (const p of cfg.staff) { if (row(p.id).c.some((v) => !v)) continue; const o = ss[p.id].off, mt = offT(p.id);
+      { const nO = ss[p.id].n.O, base = +cfg.baseOff || 6; if (nO > base) hard.push(p.name + ' 일반 휴무가 ' + nO + '일이에요 (기본 ' + base + '일). ' + (nO - base) + '일은 대체휴무·월차·연차로 바꿔 주세요'); }
       if (o < mt) soft.push(p.name + ' 휴무 ' + o + '일 (최소 ' + mt + '일)'); else if (o > maxOff) soft.push(p.name + ' 휴무 ' + o + '일 (최대 ' + maxOff + '일)'); } }
   return { day, cell, hard, soft, any };
 }
