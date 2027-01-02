@@ -36,10 +36,21 @@ button{border:0;background:#00463c;color:#fff;font-weight:700;cursor:pointer}
 .mini .bar{width:min(100vw - 16px,100vh - 76px);height:5px}
 .mini .hint{font-size:12px;line-height:1.3;white-space:nowrap}
 .mini .reset{display:none}
-.mini form{padding:12px;gap:6px;width:100%}
+.mini form{padding:12px;gap:6px;width:100%;grid-template-columns:minmax(0,1fr)}
 .mini form h1{font-size:16px}
 .mini form .sub{display:block;font-size:12px}
-.mini input,.mini button{font-size:14px;min-height:38px}
+.mini input,.mini button{font-size:14px;min-height:38px;min-width:0;width:100%}
+@media (max-width:215px){ /* 아주 작은 창 */
+.mini body{gap:4px;padding:4px}
+.mini .clock,.mini form .sub{display:none}
+.mini .qrbox,.mini .bar{width:min(100vw - 8px,100vh - 38px)}
+.mini .qrbox{border-radius:6px;padding:2px}
+.mini .qrbox .ov{font-size:12px;padding:4px}
+.mini .hint{font-size:11px}
+.mini form{padding:10px}
+.mini form h1{font-size:14px}
+.mini .err{font-size:12px;line-height:1.3}
+}
 </style>
 </head>
 <body>
